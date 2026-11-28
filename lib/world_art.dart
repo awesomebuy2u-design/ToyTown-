@@ -15,18 +15,23 @@ class PetScene extends StatefulWidget {
 class _PetSceneState extends State<PetScene> with TickerProviderStateMixin {
   late final idle = AnimationController(vsync: this, duration: const Duration(milliseconds: 2600));
   late final delight = AnimationController(vsync: this, duration: const Duration(milliseconds: 850));
+  String _action = 'stroke';
+
+  void _react(String action) {
+    setState(() => _action = action);
+    delight.forward(from: 0);
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) { idle.stop(); delight.stop(); }
+    if (MediaQuery.disableAnimationsOf(context)) { idle.stop(); }
     else if (!idle.isAnimating) { idle.repeat(reverse: true); }
   }
   @override
   void didUpdateWidget(covariant PetScene oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.reaction != widget.reaction && !MediaQuery.disableAnimationsOf(context)) {
-      delight.forward(from: 0);
-    }
+    if (oldWidget.reaction != widget.reaction) _react(widget.activity);
   }
   @override
   void dispose() { idle.dispose(); delight.dispose(); super.dispose(); }
@@ -34,14 +39,29 @@ class _PetSceneState extends State<PetScene> with TickerProviderStateMixin {
   Widget build(BuildContext context) => Semantics(
     label: '${widget.name}, ${widget.kind == 'cat' ? 'котик' : widget.kind == 'bunny' ? 'зайчик' : 'песик'}. Натисніть, щоб погладити.',
     button: true,
-    child: GestureDetector(onTap: () { if (!MediaQuery.disableAnimationsOf(context)) delight.forward(from: 0); },
+    child: GestureDetector(onTap: () => _react('stroke'),
       child: Container(height: 320, clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(borderRadius: BorderRadius.circular(32),
           gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFF8EAD9),Color(0xFFE4F5EE)])),
-        child: AnimatedBuilder(animation: Listenable.merge([idle,delight]), builder: (context, _) {
+        child: AnimatedBuilder(
+          animation: Listenable.merge([idle, delight]),
+          child: PetPortrait(kind: widget.kind, hat: widget.hat, bow: widget.bow, outfit: widget.outfit),
+          builder: (context, portrait) {
           final reduced = MediaQuery.disableAnimationsOf(context);
           final breathe = reduced ? 0.0 : math.sin(idle.value * math.pi);
-          final jump = reduced ? 0.0 : math.sin(delight.value * math.pi);
+          final progress = delight.value;
+          final pulse = reduced ? 0.0 : math.sin(progress * math.pi);
+          final sway = (reduced ? 0.0 : math.sin(progress * math.pi * 4)) * pulse;
+          final hop = math.sin(progress * math.pi * 2).abs() * pulse;
+          final (x, y, tilt, stretch, icon) = switch (_action) {
+            'feed' => (0.0, pulse * 12, .10 * pulse, -.03 * pulse, Icons.restaurant_rounded),
+            'play' => (sway * 8, -hop * (widget.kind == 'bunny' ? 32 : 24), .14 * sway,
+              .04 * hop, Icons.sports_tennis_rounded),
+            'brush' => (sway * 7, 0.0, -.11 * sway, 0.0, Icons.auto_awesome_rounded),
+            'dress' => (sway * 4, pulse * -5, .13 * sway, .02 * pulse, Icons.checkroom_rounded),
+            'care' => (0.0, pulse * -9, -.08 * pulse, .018 * pulse, Icons.pets_rounded),
+            _ => (0.0, pulse * -5, .09 * pulse, .02 * pulse, Icons.favorite_rounded),
+          };
           return Stack(alignment: Alignment.center, children: [
             Positioned(top: 20, left: 24, child: Icon(Icons.wb_sunny_rounded, size: 42, color: const Color(0xFFF4C56B).withValues(alpha: .6))),
             Positioned(bottom: 0, left: 0, right: 0, height: 70, child: Container(decoration: const BoxDecoration(color: Color(0xFFCAE5D1), borderRadius: BorderRadius.vertical(top: Radius.elliptical(300,50))))),
@@ -55,14 +75,29 @@ class _PetSceneState extends State<PetScene> with TickerProviderStateMixin {
             )),
             Positioned(bottom: 64, left: 30, child: Icon(Icons.auto_awesome_rounded,
               size: 17, color: const Color(0xFFE7B959).withValues(alpha: .7))),
-            Positioned(bottom: 14, child: Container(width: 170-jump*15, height: 24, decoration: BoxDecoration(color: const Color(0xFF597F6C).withValues(alpha: .12), borderRadius: BorderRadius.circular(100)))),
-            Transform.translate(offset: Offset(0, 4-breathe*4-jump*18), child: Transform.rotate(angle: jump*.04,
-              child: Transform.scale(scale: (widget.grown ? 1.0 : .94)+breathe*.008,
-                child: SizedBox(
-                  width: math.min(290.0, math.max(0.0, MediaQuery.sizeOf(context).width - 56)),
-                  height: math.min(290.0, math.max(0.0, MediaQuery.sizeOf(context).width - 56)),
-                  child: PetPortrait(kind: widget.kind, hat: widget.hat, bow: widget.bow, outfit: widget.outfit))))),
-            if (jump > .05) Positioned(top: 32-jump*15, right: 54, child: Opacity(opacity: jump.clamp(0.0,1.0).toDouble(), child: Icon(widget.activity == 'feed' ? Icons.restaurant_rounded : widget.activity == 'play' ? Icons.sports_tennis_rounded : widget.activity == 'brush' ? Icons.auto_awesome_rounded : Icons.favorite_rounded,color:const Color(0xFFE98599),size:32))),
+            Positioned(bottom: 14, child: Container(width: 170 + y * .55, height: 24,
+              decoration: BoxDecoration(color: const Color(0xFF597F6C).withValues(alpha: .12),
+                borderRadius: BorderRadius.circular(100)))),
+            Transform.translate(
+              key: const ValueKey('pet-motion'),
+              offset: Offset(x, 4 - breathe * 4 + y),
+              child: Transform.rotate(angle: tilt,
+                child: Transform.scale(
+                  scale: (widget.grown ? 1.0 : .94) + breathe * .008 + stretch,
+                  child: SizedBox.square(
+                    dimension: math.min(290.0, math.max(0.0, MediaQuery.sizeOf(context).width - 56)),
+                    child: portrait,
+                  ),
+                ),
+              ),
+            ),
+            if (delight.isAnimating)
+              Positioned(
+                top: 44 - pulse * 13,
+                right: 34,
+                child: Icon(icon, key: ValueKey('pet-feedback-$_action'),
+                  color: const Color(0xffad5374), size: 28),
+              ),
             Positioned(top: 12, left: 12, right: 12, child: Center(
               child: Container(
                 constraints: const BoxConstraints(maxWidth: 210),
@@ -106,44 +141,94 @@ class _PetClothes extends CustomPainter {
   final bool hat,bow;
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width/300,size.height/300);
-    final neck = kind=='bunny' ? 190.0 : kind=='cat' ? 149.0 : 139.0;
-    if(outfit!='none') {
-      canvas.save();
-      // Fit the garment around the neck anchor, independently of the sprite animation.
-      canvas.translate(150, neck);
-      canvas.scale(kind == 'bunny' ? .82 : kind == 'cat' ? .91 : 1.08, kind == 'bunny' ? .88 : kind == 'cat' ? .92 : 1.0);
-      canvas.translate(-150, -neck);
-      final color=outfit=='mint'?const Color(0xFF65BDA9):const Color(0xFFEE8F82);
-      final shirt=Path()..moveTo(120,neck+3)..quadraticBezierTo(150,neck+20,180,neck+3)
-        ..lineTo(199,neck+25)..lineTo(186,neck+42)..lineTo(178,neck+34)
-        ..lineTo(181,259)..quadraticBezierTo(150,271,119,259)..lineTo(122,neck+34)
-        ..lineTo(114,neck+42)..lineTo(101,neck+25)..close();
-      final rect=Rect.fromLTRB(102,neck,199,267);
-      canvas.drawShadow(shirt,Colors.black26,2,false);
-      canvas.drawPath(shirt,Paint()..shader=LinearGradient(colors:[color,Color.lerp(color,Colors.white,.3)!,color]).createShader(rect));
-      canvas.drawPath(shirt,Paint()..color=Color.lerp(color,Colors.black,.15)!..style=PaintingStyle.stroke..strokeWidth=1.2);
-      canvas.drawArc(Rect.fromLTWH(121,neck-3,58,23),0,math.pi,false,Paint()..color=Colors.white70..style=PaintingStyle.stroke..strokeWidth=3);
-      _star(canvas,Offset(150,(neck+260)/2),10,const Color(0xFFFFE4A1));
-      canvas.drawLine(Offset(125,253),Offset(175,253),Paint()..color=Colors.white54..strokeWidth=1.5);
-      canvas.restore();
-    }
-    if(bow) {
-      final y=neck+5;
-      final left=Path()..moveTo(148,y)..quadraticBezierTo(118,y-19,120,y+2)..quadraticBezierTo(118,y+23,148,y+6)..close();
-      final right=Path()..moveTo(152,y)..quadraticBezierTo(182,y-19,180,y+2)..quadraticBezierTo(182,y+23,152,y+6)..close();
-      canvas.drawShadow(left,Colors.black26,2,false);canvas.drawShadow(right,Colors.black26,2,false);
-      final paint=Paint()..color=const Color(0xFFBE6B99);canvas.drawPath(left,paint);canvas.drawPath(right,paint);
-      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center:Offset(150,y+3),width:13,height:17),const Radius.circular(4)),Paint()..color=const Color(0xFFEDB5CE));
-    }
-    if(hat) {
-      final y=kind=='bunny'?91.0:kind=='cat'?32.0:18.0;
-      final crown=Path()..moveTo(120,y+24)..lineTo(124,y-5)..quadraticBezierTo(150,y-18,176,y-5)..lineTo(180,y+24)..close();
-      canvas.drawShadow(crown,Colors.black26,3,false);
-      canvas.drawPath(crown,Paint()..shader=const LinearGradient(colors:[Color(0xFFE9B968),Color(0xFFFFE1A0),Color(0xFFE9B968)]).createShader(Rect.fromLTWH(120,y-10,60,40)));
-      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(107,y+19,86,14),const Radius.circular(9)),Paint()..color=const Color(0xFFF2CE89));
-      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(121,y+11,58,8),const Radius.circular(3)),Paint()..color=const Color(0xFF6CB7A4));
-    }
+    canvas.scale(size.width / 300, size.height / 300);
+    final (neck, shirtSize, bowScale, hatBrim, hatScale) = switch (kind) {
+      'cat' => (const Offset(155, 137), const Size(93, 76), .88,
+        const Offset(153, 47), .83),
+      'bunny' => (const Offset(150, 187), const Size(82, 57), .78,
+        const Offset(151, 107), .76),
+      _ => (const Offset(151, 124), const Size(105, 96), 1.0,
+        const Offset(150, 37), 1.0),
+    };
+    if (outfit != 'none') drawShirt(canvas, neck, shirtSize);
+    if (bow) drawBow(canvas, neck.translate(0, 9), bowScale);
+    if (hat) drawHat(canvas, hatBrim, hatScale);
+  }
+
+  void drawShirt(Canvas canvas, Offset neck, Size size) {
+    canvas.save();
+    canvas.translate(neck.dx, neck.dy);
+    canvas.scale(size.width / 100, size.height / 92);
+    final color = outfit == 'mint' ? const Color(0xff65bda9) : const Color(0xffee8f82);
+    final edge = Color.lerp(color, const Color(0xff624d63), .28)!;
+    final shirt = Path()
+      ..moveTo(-23, 0)
+      ..quadraticBezierTo(0, 25, 23, 0)
+      ..quadraticBezierTo(42, 7, 49, 33)
+      ..lineTo(35, 44)
+      ..lineTo(29, 29)
+      ..quadraticBezierTo(31, 58, 36, 84)
+      ..quadraticBezierTo(0, 97, -36, 84)
+      ..quadraticBezierTo(-31, 58, -29, 29)
+      ..lineTo(-35, 44)
+      ..lineTo(-49, 33)
+      ..quadraticBezierTo(-42, 7, -23, 0)
+      ..close();
+    canvas.drawShadow(shirt, Colors.black45, 2, false);
+    canvas.drawPath(shirt, Paint()..shader = LinearGradient(
+      colors: [edge, Color.lerp(color, Colors.white, .35)!, color],
+    ).createShader(shirt.getBounds()));
+    canvas.drawPath(shirt, Paint()..color = edge..style = PaintingStyle.stroke..strokeWidth = 1.4);
+    final seam = Path()..moveTo(-32, 80)..quadraticBezierTo(0, 91, 32, 80);
+    canvas.drawPath(seam, Paint()..color = Colors.white70..strokeWidth = 1.5..style = PaintingStyle.stroke);
+    _star(canvas, const Offset(0, 51), 10, const Color(0xffffe4a1));
+    canvas.restore();
+  }
+
+  void drawBow(Canvas canvas, Offset center, double scale) {
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.scale(scale);
+    final wings = Path()
+      ..moveTo(0, 0)
+      ..quadraticBezierTo(-33, -24, -30, 1)
+      ..quadraticBezierTo(-31, 20, 0, 7)
+      ..quadraticBezierTo(31, 20, 30, 1)
+      ..quadraticBezierTo(33, -24, 0, 0)
+      ..close();
+    canvas.drawShadow(wings, Colors.black38, 2, false);
+    canvas.drawPath(wings, Paint()..shader = const LinearGradient(
+      begin: Alignment.topCenter, end: Alignment.bottomCenter,
+      colors: [Color(0xffedb5ce), Color(0xffaa5e91)],
+    ).createShader(wings.getBounds()));
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(const Rect.fromLTWH(-6, -3, 12, 16), const Radius.circular(4)),
+      Paint()..color = const Color(0xffedb5ce),
+    );
+    canvas.restore();
+  }
+
+  void drawHat(Canvas canvas, Offset brim, double scale) {
+    canvas.save();
+    canvas.translate(brim.dx, brim.dy);
+    canvas.scale(scale);
+    final crown = Path()
+      ..moveTo(-33, 4)
+      ..lineTo(-27, -20)
+      ..quadraticBezierTo(0, -33, 27, -20)
+      ..lineTo(33, 4)
+      ..close();
+    canvas.drawShadow(crown, Colors.black38, 2, false);
+    canvas.drawPath(crown, Paint()..shader = const LinearGradient(
+      colors: [Color(0xffc78c4d), Color(0xffffe4aa), Color(0xffe8b86b)],
+    ).createShader(crown.getBounds()));
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(const Rect.fromLTWH(-29, -4, 58, 8), const Radius.circular(3)),
+      Paint()..color = const Color(0xff6cb7a4),
+    );
+    canvas.drawOval(const Rect.fromLTWH(-46, 1, 92, 15), Paint()..color = const Color(0xffc78c4d));
+    canvas.drawOval(const Rect.fromLTWH(-46, 0, 92, 11), Paint()..color = const Color(0xfff7d69b));
+    canvas.restore();
   }
   @override
   bool shouldRepaint(covariant _PetClothes old)=>old.kind!=kind||old.hat!=hat||old.bow!=bow||old.outfit!=outfit;
