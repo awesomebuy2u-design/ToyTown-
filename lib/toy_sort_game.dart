@@ -99,9 +99,9 @@ class _ToySortGameState extends State<ToySortGame> {
                   ),
                   const SizedBox(height: 10),
                   if (_tryAgain)
-                    const Semantics(
+                    Semantics(
                       liveRegion: true,
-                      child: Text(
+                      child: const Text(
                         'Спробуй інший кошик.',
                         textAlign: TextAlign.center,
                       ),
