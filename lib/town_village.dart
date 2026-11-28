@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'world_art.dart';
+import 'town_fountain.dart';
 
 /// These buildings are destinations, not fictional listings or other families.
 class TownVillage extends StatelessWidget {
@@ -17,7 +18,7 @@ class TownVillage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    const Text('Торкнися будиночка, вітрячка або сонця.'),
+    const Text('Торкнися будиночка, фонтана, вітрячка або сонця.'),
     const SizedBox(height: 12),
     VillageMap(openToys: openToys, openShop: openShop, openPet: openPet,
       openGames: openGames, theme: theme, front: front, balloons: balloons,
@@ -65,6 +66,7 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
   Offset destination = const Offset(200, 280);
   VoidCallback? arrival;
   bool evening = false;
+  FountainPalette fountainPalette = FountainPalette.blue;
   double pinwheelTurns = 0;
   final Set<int> discovered = <int>{};
   static const _secretsKey = 'toytown.village.discovered.v1';
@@ -126,6 +128,20 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
     ));
   }
 
+  Future<void> openFountain() async {
+    final goToGames = await showDialog<bool>(
+      context: context,
+      builder: (_) => TownFountainDialog(
+        initialPalette: fountainPalette,
+        onChanged: (palette) {
+          if (mounted) setState(() => fountainPalette = palette);
+        },
+        canOpenGames: widget.openGames != null,
+      ),
+    );
+    if (mounted && goToGames == true) widget.openGames?.call();
+  }
+
   void visit(Offset target, VoidCallback? action) {
     if (action == null || walking) return;
     if (MediaQuery.disableAnimationsOf(context)) {
@@ -172,6 +188,13 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
           motion: motion, theme: widget.theme, front: widget.front,
           balloons: widget.balloons, flowers: widget.flowers, awning: widget.awning,
           evening: evening)))),
+        Positioned(
+          left: 160 * scale, top: 217 * scale, width: 80 * scale, height: 56 * scale,
+          child: ExcludeSemantics(child: CustomPaint(
+            key: const ValueKey('village-fountain-water'),
+            painter: TownFountainPainter(motion: motion, palette: fountainPalette),
+          )),
+        ),
         Positioned(
           left: 14 * scale, top: 5 * scale, width: 64 * scale, height: 58 * scale,
           child: Tooltip(
@@ -304,22 +327,7 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
               child: InkWell(
                 key: const ValueKey('village-fountain'),
                 borderRadius: BorderRadius.circular(30),
-                onTap: () => showDialog<void>(context: context, builder: (dialogContext) =>
-                  AlertDialog(
-                    title: const Text('⛲ Фонтан бажань'),
-                    content: const Text('Ти знайшов чарівний фонтан! У ToyTown на тебе чекають ігри, турбота про улюбленця та власна крамничка. Обери свою наступну пригоду.'),
-                    actions: [
-                      TextButton(onPressed: () => Navigator.pop(dialogContext),
-                        child: const Text('Повернутися')),
-                      FilledButton(
-                        onPressed: widget.openGames == null ? null : () {
-                          Navigator.pop(dialogContext);
-                          widget.openGames!();
-                        },
-                        child: const Text('До ігор'),
-                      ),
-                    ],
-                  )),
+                onTap: openFountain,
               ),
             ),
           ),
@@ -440,14 +448,6 @@ class _VillagePainter extends CustomPainter {
     c.drawPath(paths, p..color = evening ? const Color(0xffddc4bb) : const Color(0xffffe7bb)
       ..strokeWidth = 28);
     p.style = PaintingStyle.fill;
-    // A central fountain and garden connect the four real app destinations.
-    c.drawOval(const Rect.fromLTWH(162, 239, 76, 33), p..color = const Color(0xFFA3C2B2));
-    c.drawOval(const Rect.fromLTWH(167, 241, 66, 23), p..color = const Color(0xFF91D2DF));
-    c.drawCircle(const Offset(200, 245), 9, p..color = const Color(0xFFE7F8F8));
-    final wave = math.sin(motion.value * math.pi * 2);
-    for (var i = -1; i <= 1; i++) {
-      c.drawCircle(Offset(200.0 + i * 10, 225 + wave * 3 - (i == 0 ? 8 : 0)), 3, p..color = const Color(0xFF78C1D7));
-    }
     for (final pos in const [Offset(24, 253), Offset(371, 255), Offset(41, 445), Offset(355, 447)]) tree(c, pos);
     building(c, const Offset(101, 151), const Color(0xFFEA9E91), 0);
     final ownColor = theme == 'lavender' ? const Color(0xFFA899CD) : theme == 'sunset' ? const Color(0xFFE6AB76) : const Color(0xFF79BAAB);
