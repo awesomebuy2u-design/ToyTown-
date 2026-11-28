@@ -5,6 +5,7 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:toytown/main.dart';
 import 'package:toytown/toytown_world.dart';
+import 'package:toytown/world_art.dart';
 
 void main() {
   setUp(() {
@@ -126,6 +127,54 @@ void main() {
     expect(currentToy, findsNothing);
     expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 3);
     expect(find.byKey(const ValueKey('world-play-sorting')), findsOneWidget);
+  });
+
+  testWidgets('guest wardrobe previews clothing and retains it after care and reopening', (tester) async {
+    SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.withData({
+      'toytown.world.legacyFamily': 'family-a',
+      'toytown.world.progress': jsonEncode({'stars': 9, 'careCount': 3, 'petOutfit': 'mint'}),
+    });
+
+    Widget world() => MaterialApp(
+      home: ToyTownWorld(openListings: () {}, openParent: () {}),
+    );
+
+    Future<void> openPet() async {
+      await tester.tap(find.byType(NavigationDestination).at(1));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> press(String label) async {
+      final target = find.text(label);
+      await tester.scrollUntilVisible(target, 160, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(world());
+    await tester.pumpAndSettle();
+    await openPet();
+    final preview = find.byKey(const ValueKey('wardrobe-preview'));
+    await tester.scrollUntilVisible(preview, 160, scrollable: find.byType(Scrollable).first);
+    expect(tester.widget<PetPortrait>(preview).outfit, 'none');
+    await press('Кораловий одяг');
+    await press('Панамка');
+    await press('Подбати про улюбленця · +3 ⭐');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(world());
+    await tester.pumpAndSettle();
+    expect(find.text('ToyTown · ⭐ 3'), findsOneWidget);
+    await openPet();
+    await tester.scrollUntilVisible(preview, 160, scrollable: find.byType(Scrollable).first);
+    final saved = tester.widget<PetPortrait>(preview);
+    expect(saved.outfit, 'coral');
+    expect(saved.hat, isTrue);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('assigned legacy progress does not appear in guest mode', (tester) async {

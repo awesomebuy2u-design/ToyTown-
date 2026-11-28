@@ -27,6 +27,33 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('feeding nods down and play hops up before a fresh petting reaction', (tester) async {
+    Widget scene(String action, int reaction) => MaterialApp(
+      home: Scaffold(body: PetScene(kind: 'bunny', name: 'Друг', grown: true,
+        hat: true, bow: true, outfit: 'mint', activity: action, reaction: reaction)),
+    );
+    final motion = find.byKey(const ValueKey('pet-motion'));
+    double vertical() => tester.widget<Transform>(motion).transform.storage[13];
+
+    await tester.pumpWidget(scene('stroke', 0));
+    await tester.pumpWidget(scene('feed', 1));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 230));
+    expect(vertical(), greaterThan(4));
+    expect(find.byKey(const ValueKey('pet-feedback-feed')), findsOneWidget);
+
+    await tester.pumpWidget(scene('play', 2));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 230));
+    expect(vertical(), lessThan(0));
+    expect(find.byKey(const ValueKey('pet-feedback-play')), findsOneWidget);
+
+    await tester.tap(find.byType(PetScene));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('pet-feedback-stroke')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pet-feedback-play')), findsNothing);
+  });
+
   testWidgets('pet assets and wardrobe render with reduced motion and shop decor', (tester) async {
     await tester.binding.setSurfaceSize(const Size(400, 820));
     addTearDown(() => tester.binding.setSurfaceSize(null));
