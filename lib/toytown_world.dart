@@ -532,7 +532,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
             TextButton(onPressed: widget.openParent, child: const Text('Кабінет батьків')),
           ] : tab == 1 ? [
             Text('Мій улюбленець', style: Theme.of(context).textTheme.headlineMedium),
-            PetScene(key:ValueKey(petKind),kind:petKind,name:petName,grown:careCount>=3,hat:petHat,bow:petBow,outfit:petOutfit,activity:lastActivity,reaction:reaction),
+            PetScene(key:ValueKey(petKind),kind:petKind,name:petName,grown:careCount>=3,hat:petHat,bow:petBow,outfit:petOutfit,activity:lastActivity,reaction:reaction,showTricks:true),
             const SizedBox(height:12),
             Text(petName, style: Theme.of(context).textTheme.headlineSmall),
             if (!online) const Text('Увійдіть у родину, щоб обрати друга й дати йому ім’я.'),
