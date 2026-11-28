@@ -3,6 +3,7 @@ import 'dart:async';
 import 'world_art.dart';
 import 'daily_pet_tasks.dart';
 import 'pet_memory_game.dart';
+import 'toy_sort_game.dart';
 import 'town_village.dart';
 import 'shop_shelves.dart';
 import 'listing.dart';
@@ -296,6 +297,18 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     }
   }
 
+  Future<void> playSortingGame() async {
+    if (gameOpen) return;
+    setState(() => gameOpen = true);
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => const ToySortGame()),
+      );
+    } finally {
+      if (mounted) setState(() => gameOpen = false);
+    }
+  }
+
   Future<void> handleDailyTask(String action) async {
     if (action == 'play') { await playMemoryGame(); }
     else { await dailyAction(action); }
@@ -412,7 +425,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
             Text('Містечко іграшок', style: Theme.of(context).textTheme.headlineMedium),
             const SizedBox(height: 16),
             TownVillage(openToys: widget.openListings, openShop: () => showTab(2),
-              openPet: () => showTab(1), openGames: ready && !saving && !gameOpen ? playMemoryGame : null,
+              openPet: () => showTab(1), openGames: () => showTab(3),
               theme: shopTheme, front: shopFront, balloons: decorated, flowers: flowers,
               awning: awning, petName: petName,
               portrait: PetPortrait(kind: petKind, hat: petHat, bow: petBow, outfit: petOutfit)),
@@ -470,7 +483,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.titleLarge),
                 const SizedBox(height: 8),
-                const Text('Відкривай картки, шукай однакові іграшки та збирай зірочки!',
+                const Text('Знайди пари карток або розклади іграшки по кошиках.',
                   textAlign: TextAlign.center),
                 const SizedBox(height: 16),
                 FilledButton.icon(
@@ -479,6 +492,13 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
                   icon: const Icon(Icons.play_arrow_rounded),
                   label: const Text('Грати у «Знайди пару»'),
                 ),
+                const SizedBox(height: 8),
+                FilledButton.tonalIcon(
+                  key: const ValueKey('world-play-sorting'),
+                  onPressed: gameOpen ? null : playSortingGame,
+                  icon: const Icon(Icons.inventory_2_outlined),
+                  label: const Text('Розклади іграшки'),
+                ),
               ]),
             ),
             const SizedBox(height: 12),
@@ -486,7 +506,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
               leading: const Icon(Icons.stars_rounded, color: Color(0xFFE3A83C)),
               title: Text('Твої зірочки: $stars'),
               subtitle: Text(online
-                ? 'За першу перемогу дня можна отримати бонусну зірочку.'
+                ? 'Перша перемога дня у «Знайди пару» дає бонусну зірочку.'
                 : 'Увійди в родину, щоб зберігати нагороди.'),
             )),
             Card(child: ListTile(

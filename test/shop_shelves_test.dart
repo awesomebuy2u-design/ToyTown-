@@ -271,7 +271,7 @@ void main() {
       expect(find.byType(ShelfCabinet), findsOneWidget);
       await tester.tap(find.byTooltip('Про ToyTown'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('1.0.20'), findsOneWidget);
+      expect(find.textContaining('1.0.21'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -287,7 +287,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('world-games-heading')), findsOneWidget);
       expect(find.byKey(const ValueKey('world-play-memory')), findsOneWidget);
-      expect(find.textContaining('Твої зірочки:'), findsOneWidget);
+      final stars = find.textContaining('Твої зірочки:');
+      await tester.scrollUntilVisible(
+        stars, 140, scrollable: find.byType(Scrollable).first,
+      );
+      expect(stars, findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

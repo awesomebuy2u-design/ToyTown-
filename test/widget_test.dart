@@ -59,9 +59,17 @@ void main() {
     expect(find.text('Мій улюбленець'), findsOneWidget);
     await town();
     await visit('games');
+    expect(find.byKey(const ValueKey('world-games-heading')), findsOneWidget);
+    expect(find.byKey(const ValueKey('world-play-sorting')), findsOneWidget);
+    final memory = find.byKey(const ValueKey('world-play-memory'));
+    await tester.ensureVisible(memory);
+    await tester.pumpAndSettle();
+    await tester.tap(memory);
+    await tester.pumpAndSettle();
     expect(find.text('Знайди пару'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
+    await town();
     final directoryShop = find.byKey(const ValueKey('village-link-shop'));
     await tester.scrollUntilVisible(directoryShop, 200, scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
@@ -73,6 +81,51 @@ void main() {
     expect(find.byKey(const ValueKey('world-shop-heading')), findsOneWidget);
     expect(tester.getTopLeft(find.byKey(const ValueKey('world-shop-heading'))).dy, lessThan(300));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('guest can sort the toys, recover from a mistake and replay', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: ToyTownWorld(openListings: () {}, openParent: () {}),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(NavigationDestination).last);
+    await tester.pumpAndSettle();
+
+    Future<void> press(Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await press(find.byKey(const ValueKey('world-play-sorting')));
+    final currentToy = find.byKey(const ValueKey('sort-current-toy'));
+    const categories = {
+      'Песик': 'animals', 'Зайчик': 'animals', 'Автівка': 'vehicles',
+      'Потяг': 'vehicles', 'Піаніно': 'music', 'Гітара': 'music',
+    };
+    final first = tester.widget<Text>(currentToy).data;
+    final wrong = categories[first] == 'animals' ? 'music' : 'animals';
+    await press(find.byKey(ValueKey('sort-$wrong')));
+    expect(find.text('Спробуй інший кошик.'), findsOneWidget);
+    expect(find.text('Розкладено: 0 із 6'), findsOneWidget);
+    expect(tester.widget<Text>(currentToy).data, first);
+
+    final seen = <String>{};
+    for (var count = 0; count < categories.length; count++) {
+      final toy = tester.widget<Text>(currentToy).data!;
+      expect(seen.add(toy), isTrue);
+      await press(find.byKey(ValueKey('sort-${categories[toy]}')));
+    }
+    expect(find.text('Усі іграшки на місцях!'), findsOneWidget);
+    await press(find.text('Грати ще'));
+    expect(find.text('Розкладено: 0 із 6'), findsOneWidget);
+    expect(currentToy, findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(currentToy, findsNothing);
+    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 3);
+    expect(find.byKey(const ValueKey('world-play-sorting')), findsOneWidget);
   });
 
   testWidgets('assigned legacy progress does not appear in guest mode', (tester) async {
