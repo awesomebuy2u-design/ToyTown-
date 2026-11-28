@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 class PetScene extends StatefulWidget {
   const PetScene({super.key, required this.kind, required this.name, required this.grown,
     required this.hat, required this.bow, required this.outfit,
-    this.activity = 'stroke', this.reaction = 0});
+    this.activity = 'stroke', this.reaction = 0, this.showTricks = false});
   final String kind, name, outfit, activity;
   final int reaction;
-  final bool grown, hat, bow;
+  final bool grown, hat, bow, showTricks;
   @override
   State<PetScene> createState() => _PetSceneState();
 }
@@ -36,11 +36,40 @@ class _PetSceneState extends State<PetScene> with TickerProviderStateMixin {
   @override
   void dispose() { idle.dispose(); delight.dispose(); super.dispose(); }
   @override
-  Widget build(BuildContext context) => Semantics(
+  Widget build(BuildContext context) {
+    final scene = _buildScene(context);
+    if (!widget.showTricks) return scene;
+    return Column(
+      children: [
+        scene,
+        const SizedBox(height: 8),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 6,
+          runSpacing: 4,
+          children: [
+            for (final (action, label, icon) in const [
+              ('hop', 'Стрибни', Icons.arrow_upward_rounded),
+              ('bow', 'Вклонись', Icons.arrow_downward_rounded),
+              ('turn', 'Покрутись', Icons.refresh_rounded),
+            ])
+              FilledButton.tonalIcon(
+                key: ValueKey('pet-trick-$action'),
+                onPressed: () => _react(action),
+                icon: Icon(icon, size: 16),
+                label: Text(label),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildScene(BuildContext context) => Semantics(
     label: '${widget.name}, ${widget.kind == 'cat' ? 'котик' : widget.kind == 'bunny' ? 'зайчик' : 'песик'}. Натисніть, щоб погладити.',
     button: true,
     child: GestureDetector(onTap: () => _react('stroke'),
-      child: Container(height: 320, clipBehavior: Clip.antiAlias,
+      child: Container(height: widget.showTricks ? 272 : 320, clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(borderRadius: BorderRadius.circular(32),
           gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFF8EAD9),Color(0xFFE4F5EE)])),
         child: AnimatedBuilder(
@@ -53,7 +82,17 @@ class _PetSceneState extends State<PetScene> with TickerProviderStateMixin {
           final pulse = reduced ? 0.0 : math.sin(progress * math.pi);
           final sway = (reduced ? 0.0 : math.sin(progress * math.pi * 4)) * pulse;
           final hop = math.sin(progress * math.pi * 2).abs() * pulse;
+          final turn = !reduced && _action == 'turn'
+              ? math.cos(Curves.easeInOut.transform(progress) * math.pi * 2)
+              : 1.0;
+          final profile = turn.sign * math.max(.16, turn.abs());
           final (x, y, tilt, stretch, icon) = switch (_action) {
+            'hop' => (0.0, pulse * (widget.kind == 'bunny' ? -38 : -29),
+              0.0, .045 * pulse, Icons.arrow_upward_rounded),
+            'bow' => (0.0, pulse * 15, -.12 * pulse, -.04 * pulse,
+              Icons.arrow_downward_rounded),
+            'turn' => (sway * 4, pulse * -4, .06 * sway, 0.0,
+              Icons.refresh_rounded),
             'feed' => (0.0, pulse * 12, .10 * pulse, -.03 * pulse, Icons.restaurant_rounded),
             'play' => (sway * 8, -hop * (widget.kind == 'bunny' ? 32 : 24), .14 * sway,
               .04 * hop, Icons.sports_tennis_rounded),
@@ -83,9 +122,12 @@ class _PetSceneState extends State<PetScene> with TickerProviderStateMixin {
               offset: Offset(x, 4 - breathe * 4 + y),
               child: Transform.rotate(angle: tilt,
                 child: Transform.scale(
-                  scale: (widget.grown ? 1.0 : .94) + breathe * .008 + stretch,
+                  key: const ValueKey('pet-motion-profile'),
+                  scaleX: profile * ((widget.grown ? 1.0 : .94) + breathe * .008 + stretch),
+                  scaleY: (widget.grown ? 1.0 : .94) + breathe * .008 + stretch,
                   child: SizedBox.square(
-                    dimension: math.min(290.0, math.max(0.0, MediaQuery.sizeOf(context).width - 56)),
+                    dimension: math.min(widget.showTricks ? 230.0 : 290.0,
+                      math.max(0.0, MediaQuery.sizeOf(context).width - 56)),
                     child: portrait,
                   ),
                 ),
@@ -95,8 +137,17 @@ class _PetSceneState extends State<PetScene> with TickerProviderStateMixin {
               Positioned(
                 top: 44 - pulse * 13,
                 right: 34,
-                child: Icon(icon, key: ValueKey('pet-feedback-$_action'),
-                  color: const Color(0xffad5374), size: 28),
+                child: DecoratedBox(
+                  decoration: const BoxDecoration(
+                    color: Color(0xfffdf1de),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(5),
+                    child: Icon(icon, key: ValueKey('pet-feedback-$_action'),
+                      color: const Color(0xffad5374), size: 26),
+                  ),
+                ),
               ),
             Positioned(top: 12, left: 12, right: 12, child: Center(
               child: Container(

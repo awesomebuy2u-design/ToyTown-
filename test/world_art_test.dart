@@ -54,6 +54,34 @@ void main() {
     expect(find.byKey(const ValueKey('pet-feedback-play')), findsNothing);
   });
 
+  testWidgets('trick buttons show a hop, a bow and a turn', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 650));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(body: PetScene(kind: 'cat', name: 'Друг', grown: true,
+        hat: true, bow: true, outfit: 'coral', showTricks: true)),
+    ));
+    final motion = find.byKey(const ValueKey('pet-motion'));
+    final profile = find.byKey(const ValueKey('pet-motion-profile'));
+    double vertical() => tester.widget<Transform>(motion).transform.storage[13];
+
+    Future<void> trick(String name) async {
+      await tester.tap(find.byKey(ValueKey('pet-trick-$name')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byKey(ValueKey('pet-feedback-$name')), findsOneWidget);
+    }
+
+    await trick('hop');
+    expect(vertical(), lessThan(0));
+    await trick('bow');
+    expect(vertical(), greaterThan(4));
+    await trick('turn');
+    final turn = tester.widget<Transform>(profile).transform.storage;
+    expect(turn[0].abs(), lessThan(turn[5]));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('pet assets and wardrobe render with reduced motion and shop decor', (tester) async {
     await tester.binding.setSurfaceSize(const Size(400, 820));
     addTearDown(() => tester.binding.setSurfaceSize(null));
