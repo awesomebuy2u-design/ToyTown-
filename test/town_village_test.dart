@@ -34,6 +34,39 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('map toys respond with reduced motion and keep destinations open', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 580));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var opened = 0;
+    await tester.pumpWidget(reduced(Padding(
+      padding: const EdgeInsets.all(16),
+      child: VillageMap(openToys: () {}, openShop: () => opened++, openPet: () {},
+        openGames: () {}, theme: 'mint', front: 'classic',
+        balloons: false, flowers: false, awning: false),
+    ), scale: 2));
+    await tester.pumpAndSettle();
+
+    final daylight = find.byKey(const ValueKey('village-daylight'));
+    await tester.tap(daylight);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.nightlight_round), findsOneWidget);
+    await tester.tap(daylight);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.wb_sunny_rounded), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('village-pinwheel')));
+    await tester.pumpAndSettle();
+    final spin = tester.widget<AnimatedRotation>(
+      find.byKey(const ValueKey('village-pinwheel-rotation')));
+    expect(spin.turns, greaterThan(0));
+    expect(spin.duration, Duration.zero);
+
+    await tester.tap(find.byKey(const ValueKey('village-door-shop')));
+    await tester.pumpAndSettle();
+    expect(opened, 1);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('traveler reaches the selected building before opening it', (tester) async {
     await tester.binding.setSurfaceSize(const Size(400, 600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
