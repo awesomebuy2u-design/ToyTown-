@@ -123,7 +123,9 @@ void main() {
     expect(currentToy, findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('world-games-heading')), findsOneWidget);
+    expect(currentToy, findsNothing);
+    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 3);
+    expect(find.byKey(const ValueKey('world-play-sorting')), findsOneWidget);
   });
 
   testWidgets('assigned legacy progress does not appear in guest mode', (tester) async {
