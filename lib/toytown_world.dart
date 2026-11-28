@@ -264,7 +264,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     final target = familyId;
     setState(() { saving = true; error = null; });
     try {
-      final Map<String, dynamic>? data;
+      final Map<String, dynamic> data;
       if (user == null) {
         final change = switch (slot) {
           'outfit' => {'petOutfit': item},
@@ -272,14 +272,16 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
           'bow' => {'petBow': item == 'on'},
           _ => throw ArgumentError.value(slot, 'slot'),
         };
-        data = await saveGuestProgress(ticket, change);
+        final saved = await saveGuestProgress(ticket, change);
+        if (saved == null) return;
+        data = saved;
       } else {
         data = Map<String, dynamic>.from(await widget.client!.rpc(
           'dress_family_pet',
           params: {'target_family': target, 'slot': slot, 'item': item},
         ));
       }
-      if (data != null && current(ticket, user)) setState(() {
+      if (current(ticket, user)) setState(() {
         applyProgress(data);
         lastActivity = 'dress';
         reaction++;
