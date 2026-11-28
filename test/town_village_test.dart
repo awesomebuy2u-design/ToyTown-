@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:toytown/town_village.dart';
+import 'package:toytown/town_fountain.dart';
 import 'package:toytown/world_art.dart';
 
 Widget reduced(Widget child, {double scale = 1}) => MaterialApp(
@@ -244,7 +245,7 @@ void main() {
     expect(find.textContaining('Сьогодні виконано 0 із 3'), findsOneWidget);
   });
 
-  testWidgets('town fountain opens an adventure dialog and leads to games', (tester) async {
+  testWidgets('town fountain shares its selected color with the map and leads to games', (tester) async {
     await tester.binding.setSurfaceSize(const Size(400, 600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     var games = 0;
@@ -258,6 +259,20 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('village-fountain')));
     await tester.pumpAndSettle();
     expect(find.text('⛲ Фонтан бажань'), findsOneWidget);
+    final pink = find.byKey(const ValueKey('fountain-color-pink'));
+    await tester.ensureVisible(pink);
+    await tester.tap(pink);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ChoiceChip>(pink).selected, isTrue);
+    await tester.tap(find.text('Повернутися'));
+    await tester.pumpAndSettle();
+    final fountain = tester.widget<CustomPaint>(
+      find.byKey(const ValueKey('village-fountain-water')),
+    );
+    expect((fountain.painter! as TownFountainPainter).palette, FountainPalette.pink);
+    await tester.tap(find.byKey(const ValueKey('village-fountain')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ChoiceChip>(pink).selected, isTrue);
     await tester.tap(find.text('До ігор'));
     await tester.pumpAndSettle();
     expect(games, 1);
