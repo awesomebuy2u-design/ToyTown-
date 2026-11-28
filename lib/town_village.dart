@@ -17,7 +17,7 @@ class TownVillage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    const Text('Натисни на будиночок і вирушай у пригоду!'),
+    const Text('Торкнися будиночка, вітрячка або сонця.'),
     const SizedBox(height: 12),
     VillageMap(openToys: openToys, openShop: openShop, openPet: openPet,
       openGames: openGames, theme: theme, front: front, balloons: balloons,
@@ -64,6 +64,8 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
   Offset start = const Offset(200, 280);
   Offset destination = const Offset(200, 280);
   VoidCallback? arrival;
+  bool evening = false;
+  double pinwheelTurns = 0;
   final Set<int> discovered = <int>{};
   static const _secretsKey = 'toytown.village.discovered.v1';
   bool _secretsReady = false;
@@ -164,10 +166,65 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
     child: LayoutBuilder(builder: (context, constraints) {
       final scale = constraints.maxWidth / 400;
       final largeText = MediaQuery.textScalerOf(context).scale(14) > 20;
+      final reduceMotion = MediaQuery.disableAnimationsOf(context);
       return ClipRRect(borderRadius: BorderRadius.circular(32), child: Stack(children: [
         Positioned.fill(child: ExcludeSemantics(child: CustomPaint(painter: _VillagePainter(
           motion: motion, theme: widget.theme, front: widget.front,
-          balloons: widget.balloons, flowers: widget.flowers, awning: widget.awning)))),
+          balloons: widget.balloons, flowers: widget.flowers, awning: widget.awning,
+          evening: evening)))),
+        Positioned(
+          left: 14 * scale, top: 5 * scale, width: 64 * scale, height: 58 * scale,
+          child: Tooltip(
+            message: 'Розкрути вітрячок',
+            child: _MapToyButton(
+              key: const ValueKey('village-pinwheel'),
+              onPressed: () => setState(() => pinwheelTurns += 1.125),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Positioned(
+                    top: 28 * scale,
+                    width: 5 * scale,
+                    height: 22 * scale,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: const Color(0xff88634b),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    top: 6 * scale,
+                    width: 38 * scale,
+                    height: 38 * scale,
+                    child: AnimatedRotation(
+                      key: const ValueKey('village-pinwheel-rotation'),
+                      turns: pinwheelTurns,
+                      duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 650),
+                      curve: Curves.easeOutCubic,
+                      child: const CustomPaint(painter: _PinwheelPainter()),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          right: 20 * scale, top: 5 * scale, width: 64 * scale, height: 58 * scale,
+          child: Tooltip(
+            message: evening ? 'Увімкнути день' : 'Увімкнути вечір',
+            child: _MapToyButton(
+              key: const ValueKey('village-daylight'),
+              onPressed: () => setState(() => evening = !evening),
+              child: Icon(
+                evening ? Icons.nightlight_round : Icons.wb_sunny_rounded,
+                size: 36 * scale,
+                color: evening ? const Color(0xff8165aa) : const Color(0xff9c5419),
+              ),
+            ),
+          ),
+        ),
         AnimatedBuilder(
           animation: walk,
           child: IgnorePointer(
@@ -294,34 +351,94 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
   );
 }
 
+class _MapToyButton extends StatelessWidget {
+  const _MapToyButton({super.key, required this.onPressed, required this.child});
+
+  final VoidCallback onPressed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: const Color(0xfffff2d9),
+    elevation: 4,
+    shadowColor: const Color(0x66554b67),
+    shape: const StadiumBorder(side: BorderSide(color: Colors.white, width: 2)),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(onTap: onPressed, child: Center(child: child)),
+  );
+}
+
+class _PinwheelPainter extends CustomPainter {
+  const _PinwheelPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.translate(size.width / 2, size.height / 2);
+    canvas.scale(size.width / 40, size.height / 40);
+    final blade = Path()..moveTo(0, 0)..quadraticBezierTo(15, 4, 19, -3)
+      ..lineTo(15, -13)..quadraticBezierTo(8, -2, 0, 0)..close();
+    final highlight = Path()..moveTo(2, 0)..quadraticBezierTo(13, 1, 18, -4)
+      ..lineTo(15, -10)..quadraticBezierTo(11, -3, 2, 0)..close();
+    final paint = Paint();
+    for (final color in const [Color(0xffed7ca2), Color(0xfff4ac4a),
+      Color(0xff5abdb3), Color(0xffa68fda)]) {
+      canvas.drawPath(blade, paint..color = color);
+      canvas.drawPath(highlight, paint..color = const Color(0x44ffffff));
+      canvas.rotate(math.pi / 2);
+    }
+    canvas.drawCircle(Offset.zero, 4, paint..color = const Color(0xff8a5945));
+    canvas.drawCircle(const Offset(-.7, -.8), 2, paint..color = const Color(0xffffe1a5));
+  }
+
+  @override
+  bool shouldRepaint(covariant _PinwheelPainter oldDelegate) => false;
+}
+
 class _VillagePainter extends CustomPainter {
   _VillagePainter({required this.motion, required this.theme, required this.front,
-    required this.balloons, required this.flowers, required this.awning}) : super(repaint: motion);
+    required this.balloons, required this.flowers, required this.awning,
+    required this.evening}) : super(repaint: motion);
   final Animation<double> motion;
   final String theme, front;
-  final bool balloons, flowers, awning;
+  final bool balloons, flowers, awning, evening;
 
   @override
   void paint(Canvas c, Size size) {
     c.scale(size.width / 400, size.height / 480);
     final p = Paint();
-    c.drawRect(const Rect.fromLTWH(0, 0, 400, 480), p..shader = const LinearGradient(
-      begin: Alignment.topCenter, end: Alignment.bottomCenter,
-      colors: [Color(0xFFD9F2F7), Color(0xFFF5FAE9)]).createShader(const Rect.fromLTWH(0, 0, 400, 480)));
+    const canvasBounds = Rect.fromLTWH(0, 0, 400, 480);
+    final sky = evening
+        ? const [Color(0xff514e81), Color(0xffc396b0)]
+        : const [Color(0xffb4e4f5), Color(0xffffedcf)];
+    c.drawRect(canvasBounds, p..shader = LinearGradient(
+      begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: sky,
+    ).createShader(canvasBounds));
     p.shader = null;
-    c.drawCircle(const Offset(339, 36), 22, p..color = const Color(0xFFFFD77E));
-    final drift = math.sin(motion.value * math.pi * 2) * 3;
-    for (final pos in [Offset(51 + drift, 33), Offset(230 - drift, 23)]) {
-      c.drawOval(Rect.fromCenter(center: pos, width: 63, height: 18), p..color = Colors.white);
-      c.drawCircle(pos + const Offset(-6, -5), 13, p);
-      c.drawCircle(pos + const Offset(10, -4), 10, p);
+    if (evening) {
+      for (final pos in const [Offset(92, 27), Offset(106, 54), Offset(290, 19),
+        Offset(310, 59), Offset(387, 38), Offset(245, 52)]) {
+        star(c, pos, 4, const Color(0xffffe6a1));
+      }
+    } else {
+      final drift = math.sin(motion.value * math.pi * 2) * 3;
+      for (final pos in [Offset(107 + drift, 46), Offset(288 - drift, 41)]) {
+        c.drawOval(Rect.fromCenter(center: pos, width: 55, height: 16),
+            p..color = const Color(0x99ffffff));
+        c.drawCircle(pos + const Offset(-6, -5), 10, p);
+        c.drawCircle(pos + const Offset(10, -4), 8, p);
+      }
     }
-    c.drawOval(const Rect.fromLTWH(-100, 145, 580, 440), p..color = const Color(0xFFCEE6C7));
-    c.drawOval(const Rect.fromLTWH(10, 190, 490, 330), p..color = const Color(0xFFBFE0BE));
+    c.drawOval(const Rect.fromLTWH(-100, 145, 580, 440),
+      p..color = evening ? const Color(0xff778fa0) : const Color(0xffcce7ba));
+    c.drawOval(const Rect.fromLTWH(10, 190, 490, 330),
+      p..color = evening ? const Color(0xff829c9b) : const Color(0xffb5dcae));
     final paths = Path()..moveTo(95, 174)..quadraticBezierTo(200, 280, 302, 174)
       ..moveTo(95, 369)..quadraticBezierTo(200, 249, 302, 369)
       ..moveTo(200, 253)..lineTo(200, 480);
-    c.drawPath(paths, p..color = const Color(0xFFF7E9CB)..strokeWidth = 29..strokeCap = StrokeCap.round..style = PaintingStyle.stroke);
+    c.drawPath(paths, p..color = evening ? const Color(0xffa998a8) : const Color(0xffb8ac85)
+      ..strokeWidth = 34..strokeCap = StrokeCap.round..style = PaintingStyle.stroke);
+    c.drawPath(paths, p..color = evening ? const Color(0xffddc4bb) : const Color(0xffffe7bb)
+      ..strokeWidth = 28);
     p.style = PaintingStyle.fill;
     // A central fountain and garden connect the four real app destinations.
     c.drawOval(const Rect.fromLTWH(162, 239, 76, 33), p..color = const Color(0xFFA3C2B2));
@@ -357,15 +474,34 @@ class _VillagePainter extends CustomPainter {
   void building(Canvas c, Offset center, Color roof, int kind) {
     c.save(); c.translate(center.dx - 60, center.dy - 60);
     final p = Paint();
-    c.drawOval(const Rect.fromLTWH(-6, 108, 132, 15), p..color = const Color(0xFF598D73).withValues(alpha: .13));
+    c.drawOval(const Rect.fromLTWH(-10, 106, 144, 21), p..color = const Color(0x39504945));
+    final base = RRect.fromRectAndRadius(const Rect.fromLTWH(-5, 103, 131, 16),
+      const Radius.circular(6));
+    final edge = Color.lerp(roof, const Color(0xff504060), .35)!;
+    c.drawRRect(base, p..color = edge);
+    c.drawRRect(base.shift(const Offset(0, -5)), p..color = roof);
     final walls = RRect.fromRectAndRadius(const Rect.fromLTWH(4, 31, 112, 79), const Radius.circular(9));
     c.drawShadow(Path()..addRRect(walls), const Color(0xFF6D8674), 4, false);
-    c.drawRRect(walls, p..color = const Color(0xFFFFF7E3));
+    const wallGradient = LinearGradient(
+      colors: [Color(0xfffffbec), Color(0xffedc5a4)],
+    );
+    c.drawRRect(walls, p..shader = wallGradient.createShader(walls.outerRect));
+    p.shader = null;
     final top = Path()..moveTo(-5, 35)..lineTo(16, 8)..quadraticBezierTo(60, -3, 104, 8)..lineTo(125, 35)..close();
-    c.drawPath(top, p..color = roof);
-    c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(13, 52, 53, 40), const Radius.circular(7)), p..color = const Color(0xFFD4EEF0));
+    c.drawPath(top.shift(const Offset(0, 5)), p..color = edge);
+    c.drawPath(top, p..shader = LinearGradient(
+      begin: Alignment.topLeft, end: Alignment.bottomRight,
+      colors: [Color.lerp(roof, Colors.white, .46)!, roof, edge],
+    ).createShader(top.getBounds()));
+    p.shader = null;
+    c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(9, 29, 102, 4),
+      const Radius.circular(2)), p..color = const Color(0x66ffffff));
+    final window = RRect.fromRectAndRadius(const Rect.fromLTWH(13, 52, 53, 40),
+      const Radius.circular(7));
+    c.drawRRect(window.inflate(3), p..color = const Color(0xffb88675));
+    c.drawRRect(window, p..color = evening ? const Color(0xffffe295) : const Color(0xffbde9ed));
     c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(77, 49, 26, 61), const Radius.circular(6)), p..color = roof);
-    c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(81, 56, 18, 27), const Radius.circular(4)), p..color = const Color(0xFFE6F7F0));
+    c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(81, 56, 18, 27), const Radius.circular(4)), p..color = evening ? const Color(0xffffe295) : const Color(0xffe6f7f0));
     c.drawCircle(const Offset(98, 92), 2, p..color = const Color(0xFFFFDF8A));
     c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(31, 15, 58, 16), const Radius.circular(6)), p..color = Colors.white);
     if (kind == 0) {
@@ -411,7 +547,8 @@ class _VillagePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _VillagePainter old) => old.theme != theme || old.front != front ||
-    old.balloons != balloons || old.flowers != flowers || old.awning != awning || old.motion != motion;
+    old.balloons != balloons || old.flowers != flowers || old.awning != awning ||
+    old.evening != evening || old.motion != motion;
 }
 
 /// A gentle, one-time companion quest. This is a cosmetic achievement:
