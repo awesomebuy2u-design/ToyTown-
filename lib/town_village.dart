@@ -70,20 +70,40 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
   double pinwheelTurns = 0;
   final Set<int> discovered = <int>{};
   static const _secretsKey = 'toytown.village.discovered.v1';
-  bool _secretsReady = false;
+  static const _appearanceKey = 'toytown.village.appearance.v1';
+  SharedPreferences? _preferences;
+  bool _preferencesReady = false;
 
-  Future<void> loadSecrets() async {
+  Future<void> loadVillage() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final stored = prefs.getStringList(_secretsKey) ?? const <String>[];
+      final appearance = prefs.getStringList(_appearanceKey);
       if (!mounted) return;
+      _preferences = prefs;
       setState(() {
         discovered.addAll(stored.map(int.tryParse).whereType<int>()
           .where((value) => value >= 0 && value < treasures.length));
-        _secretsReady = true;
+        if (appearance != null && appearance.length == 2) {
+          evening = appearance.first == 'evening';
+          fountainPalette =
+              FountainPalette.values.asNameMap()[appearance.last] ?? FountainPalette.blue;
+        }
+        _preferencesReady = true;
       });
     } catch (_) {
-      if (mounted) setState(() => _secretsReady = true);
+      if (mounted) setState(() => _preferencesReady = true);
+    }
+  }
+
+  Future<void> saveAppearance() async {
+    try {
+      await _preferences?.setStringList(_appearanceKey, [
+        evening ? 'evening' : 'day',
+        fountainPalette.name,
+      ]);
+    } catch (_) {
+      // Appearance changes still apply while the map is open.
     }
   }
 
@@ -98,18 +118,21 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
     }
   }
 
-  static const treasures = <({Offset position, String title, String message})>[
+  static const treasures = <({Offset position, String title, String message, String hint})>[
     (position: Offset(40, 251), title: 'Метелик дружби',
+      hint: 'Під деревом ліворуч від фонтана.',
       message: 'Метелик прилетів привітатися! Поглянь, як він махає крильцями.'),
     (position: Offset(361, 251), title: 'Чарівна квітка',
+      hint: 'Під деревом праворуч від фонтана.',
       message: 'Квітка розквітла! У ToyTown навіть маленькі відкриття — це пригода.'),
     (position: Offset(200, 464), title: 'Зоряний камінчик',
+      hint: 'Наприкінці доріжки внизу мапи.',
       message: 'Камінчик виблискує, наче маленька зірка.'),
   ];
   bool get walking => walk.isAnimating;
 
   void visitTreasure(int index) {
-    if (!_secretsReady) return;
+    if (!_preferencesReady) return;
     visit(treasures[index].position, () => discover(index));
   }
 
@@ -128,13 +151,53 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
     ));
   }
 
+  void openAlbum() {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Альбом знахідок'),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Зібрано ${discovered.length} із ${treasures.length}'),
+            const SizedBox(height: 8),
+            for (var index = 0; index < treasures.length; index++)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  discovered.contains(index)
+                      ? Icons.check_circle_rounded
+                      : Icons.search_rounded,
+                  color: const Color(0xff5b6f84),
+                ),
+                title: Text(discovered.contains(index)
+                    ? treasures[index].title
+                    : treasures[index].hint),
+                subtitle: Text(discovered.contains(index) ? 'Знайдено' : 'Підказка'),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('До містечка'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> openFountain() async {
     final goToGames = await showDialog<bool>(
       context: context,
       builder: (_) => TownFountainDialog(
         initialPalette: fountainPalette,
         onChanged: (palette) {
-          if (mounted) setState(() => fountainPalette = palette);
+          if (!mounted) return;
+          setState(() => fountainPalette = palette);
+          saveAppearance();
         },
         canOpenGames: widget.openGames != null,
       ),
@@ -166,7 +229,7 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     walk.addStatusListener(onWalkStatus);
-    loadSecrets();
+    loadVillage();
   }
   @override
   void didChangeDependencies() {
@@ -239,7 +302,11 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
             message: evening ? 'Увімкнути день' : 'Увімкнути вечір',
             child: _MapToyButton(
               key: const ValueKey('village-daylight'),
-              onPressed: () => setState(() => evening = !evening),
+              onPressed: () {
+                if (!_preferencesReady) return;
+                setState(() => evening = !evening);
+                saveAppearance();
+              },
               child: Icon(
                 evening ? Icons.nightlight_round : Icons.wb_sunny_rounded,
                 size: 36 * scale,
@@ -287,14 +354,38 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
         Positioned(
           left: 116 * scale, top: 6 * scale,
           width: 170 * scale, height: 32 * scale,
-          child: IgnorePointer(child: DecoratedBox(
-            decoration: BoxDecoration(color: Colors.white.withValues(alpha: .94),
-              borderRadius: BorderRadius.circular(18)),
-            child: Center(child: Text('✨ Секрети: ${discovered.length}/3',
-              key: const ValueKey('village-secret-progress'),
-              style: TextStyle(fontSize: 13 * scale, fontWeight: FontWeight.w700,
-                color: const Color(0xFF65518A)))),
-          )),
+          child: Tooltip(
+            message: 'Відкрити альбом знахідок',
+            child: Material(
+              color: Colors.white.withValues(alpha: .96),
+              shape: const StadiumBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                key: const ValueKey('village-findings-album'),
+                onTap: _preferencesReady ? openAlbum : null,
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.book_outlined, size: 17 * scale,
+                            color: const Color(0xff65518a)),
+                          SizedBox(width: 4 * scale),
+                          Text('✨ Секрети: ${discovered.length}/${treasures.length}',
+                            key: const ValueKey('village-secret-progress'),
+                            style: TextStyle(fontSize: 13 * scale, fontWeight: FontWeight.w700,
+                              color: const Color(0xff65518a))),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
         for (var i = 0; i < treasures.length; i++)
           Positioned(
@@ -327,7 +418,7 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
               child: InkWell(
                 key: const ValueKey('village-fountain'),
                 borderRadius: BorderRadius.circular(30),
-                onTap: openFountain,
+                onTap: _preferencesReady ? openFountain : null,
               ),
             ),
           ),

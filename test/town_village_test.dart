@@ -127,7 +127,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('discovered secrets survive reopening the village', (tester) async {
+  testWidgets('album and appearance restore after reopening the village', (tester) async {
     await tester.binding.setSurfaceSize(const Size(400, 600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     Widget village() => reduced(Padding(
@@ -143,12 +143,33 @@ void main() {
     await tester.tap(find.text('Продовжити пригоду'));
     await tester.pumpAndSettle();
     expect(find.text('✨ Секрети: 1/3'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('village-daylight')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('village-fountain')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('fountain-color-mint')));
+    await tester.tap(find.byKey(const ValueKey('fountain-color-mint')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Повернутися'));
+    await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
     await tester.pumpWidget(village());
     await tester.pumpAndSettle();
     expect(find.text('✨ Секрети: 1/3'), findsOneWidget);
     expect(find.byKey(const ValueKey('village-explorer-badge')), findsNothing);
+    expect(find.byIcon(Icons.nightlight_round), findsOneWidget);
+    final fountain = tester.widget<CustomPaint>(
+      find.byKey(const ValueKey('village-fountain-water')),
+    );
+    expect((fountain.painter! as TownFountainPainter).palette, FountainPalette.mint);
+    await tester.tap(find.byKey(const ValueKey('village-findings-album')));
+    await tester.pumpAndSettle();
+    expect(find.text('Альбом знахідок'), findsOneWidget);
+    expect(find.text('Зібрано 1 із 3'), findsOneWidget);
+    expect(find.text('Метелик дружби'), findsOneWidget);
+    expect(find.text('Чарівна квітка'), findsNothing);
+    expect(find.text('Під деревом праворуч від фонтана.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
