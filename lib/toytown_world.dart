@@ -32,6 +32,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
   static const int decorationPrice = 5;
   static const progressKey = 'toytown.world.progress';
   static const ownerKey = 'toytown.world.legacyFamily';
+  static const petRoomKey = 'toytown.world.petRoom';
   final storage = SharedPreferencesAsync();
   final worldScroll = ScrollController(keepScrollOffset: false);
   StreamSubscription<AuthState>? authSubscription;
@@ -48,6 +49,8 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
   String shopTheme = 'mint', shopFront = 'classic', lastActivity = 'stroke';
   bool gameOpen = false;
   int reaction = 0;
+  PetRoom petRoom = PetRoom.garden;
+  bool roomReady = false;
 
   bool get online => widget.client?.auth.currentUser != null;
 
@@ -72,6 +75,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
       if (mounted) setState(() => error = 'Перевірте з’єднання та оновіть прогрес.');
     });
     loadProgress();
+    loadPetRoom();
   }
 
   @override
@@ -85,6 +89,29 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && !saving && !gameOpen) loadProgress();
+  }
+
+  Future<void> loadPetRoom() async {
+    try {
+      final saved = await storage.getString(petRoomKey);
+      if (mounted) setState(() => petRoom = PetRoom.values.asNameMap()[saved] ?? PetRoom.garden);
+    } catch (_) {
+      // The garden remains available if the local preference cannot be read.
+    } finally {
+      if (mounted) setState(() => roomReady = true);
+    }
+  }
+
+  Future<void> changePetRoom(PetRoom room) async {
+    if (!roomReady || room == petRoom) return;
+    setState(() => petRoom = room);
+    try {
+      await storage.setString(petRoomKey, room.name);
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Не вдалося зберегти оформлення на пристрої.')),
+      );
+    }
   }
 
   void applyProgress(Map<String, dynamic> data) {
@@ -240,7 +267,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
       ready && !saving && legacyProgress == null && (!online || familyId != null);
 
   Future<void> customize(String choice, String value) async {
-    if (!canCustomizePet || (!online && choice != 'pet')) return;
+    if (!canCustomizePet || (!online && choice != 'pet' && choice != 'name')) return;
     final ticket = generation;
     final user = widget.client?.auth.currentUser?.id;
     final target = familyId;
@@ -248,7 +275,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     try {
       final Map<String, dynamic> data;
       if (user == null) {
-        final saved = await saveGuestProgress(ticket, {'petKind': value});
+        final saved = await saveGuestProgress(ticket, {choice == 'pet' ? 'petKind' : 'petName': value});
         if (saved == null) return;
         data = saved;
       } else {
@@ -541,17 +568,22 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
             TextButton(onPressed: widget.openParent, child: const Text('Кабінет батьків')),
           ] : tab == 1 ? [
             Text('Мій улюбленець', style: Theme.of(context).textTheme.headlineMedium),
-            PetScene(key:ValueKey(petKind),kind:petKind,name:petName,grown:careCount>=3,hat:petHat,bow:petBow,outfit:petOutfit,activity:lastActivity,reaction:reaction,showTricks:true),
+            PetScene(key:ValueKey(petKind),kind:petKind,name:petName,grown:careCount>=3,hat:petHat,bow:petBow,outfit:petOutfit,activity:lastActivity,reaction:reaction,showTricks:true,room:petRoom),
             const SizedBox(height:12),
             Text(petName, style: Theme.of(context).textTheme.headlineSmall),
-            if (!online) const Text('Увійдіть у родину, щоб дати другу ім’я.'),
             Wrap(spacing: 8, children: [
               for (final option in const [('dog', '🐶 Песик'), ('cat', '🐱 Котик'), ('bunny', '🐰 Зайчик')])
                 ChoiceChip(label: Text(option.$2), selected: petKind == option.$1,
                   onSelected: canCustomizePet ? (_) => customize('pet', option.$1) : null),
             ]),
-            TextButton.icon(onPressed: !ready || saving || !online || legacyProgress != null ? null : renamePet,
+            TextButton.icon(onPressed: canCustomizePet ? renamePet : null,
               icon: const Icon(Icons.edit_outlined), label: const Text('Змінити ім’я')),
+            Text('Оформлення кімнати', style: Theme.of(context).textTheme.titleMedium),
+            Wrap(spacing: 8, children: [
+              for (final room in PetRoom.values)
+                ChoiceChip(label: Text(room.label), selected: petRoom == room,
+                  onSelected: roomReady ? (_) => changePetRoom(room) : null),
+            ]),
             dailyAdventures(),
             wardrobe(),
             Text(careCount >= 3 ? 'Улюбленець підріс!' : 'Догляд до дорослішання: $careCount із 3 днів'),

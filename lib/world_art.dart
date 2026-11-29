@@ -2,13 +2,29 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show TickerCanceled, TickerFuture;
 
+enum PetRoom {
+  garden('Галявина', Color(0xfff8ead9), Color(0xffe4f5ee),
+    Color(0xffcae5d1), Icons.wb_sunny_rounded),
+  cozy('Затишна кімната', Color(0xffffe2cb), Color(0xfffff3dd),
+    Color(0xffe9ae91), Icons.window_rounded),
+  stars('Зоряна кімната', Color(0xff646b9e), Color(0xffa49aca),
+    Color(0xff8077a8), Icons.nights_stay_rounded);
+
+  const PetRoom(this.label, this.top, this.bottom, this.floor, this.feature);
+  final String label;
+  final Color top, bottom, floor;
+  final IconData feature;
+}
+
 /// Raster fur sprites with lightweight transforms; no video/network dependency.
 class PetScene extends StatefulWidget {
   const PetScene({super.key, required this.kind, required this.name, required this.grown,
     required this.hat, required this.bow, required this.outfit,
-    this.activity = 'stroke', this.reaction = 0, this.showTricks = false});
+    this.activity = 'stroke', this.reaction = 0, this.showTricks = false,
+    this.room = PetRoom.garden});
   final String kind, name, outfit, activity;
   final int reaction;
+  final PetRoom room;
   final bool grown, hat, bow, showTricks;
   @override
   State<PetScene> createState() => _PetSceneState();
@@ -90,7 +106,8 @@ class _PetSceneState extends State<PetScene> with TickerProviderStateMixin {
     child: GestureDetector(onTap: () => _react('stroke'),
       child: Container(height: widget.showTricks ? 272 : 320, clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(borderRadius: BorderRadius.circular(32),
-          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFF8EAD9),Color(0xFFE4F5EE)])),
+          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+            colors: [widget.room.top, widget.room.bottom])),
         child: AnimatedBuilder(
           animation: Listenable.merge([idle, delight]),
           child: PetPortrait(kind: widget.kind, hat: widget.hat, bow: widget.bow, outfit: widget.outfit),
@@ -121,18 +138,32 @@ class _PetSceneState extends State<PetScene> with TickerProviderStateMixin {
             _ => (0.0, pulse * -5, .09 * pulse, .02 * pulse, Icons.favorite_rounded),
           };
           return Stack(alignment: Alignment.center, children: [
-            Positioned(top: 20, left: 24, child: Icon(Icons.wb_sunny_rounded, size: 42, color: const Color(0xFFF4C56B).withValues(alpha: .6))),
-            Positioned(bottom: 0, left: 0, right: 0, height: 70, child: Container(decoration: const BoxDecoration(color: Color(0xFFCAE5D1), borderRadius: BorderRadius.vertical(top: Radius.elliptical(300,50))))),
-            Positioned(top: 42, right: 20, child: Icon(Icons.cloud_rounded, size: 42, color: Colors.white.withValues(alpha: .75))),
-            Positioned(top: 76, left: 18, child: Icon(Icons.cloud_rounded, size: 28, color: Colors.white.withValues(alpha: .6))),
-            Positioned(bottom: 18, left: 18, child: Icon(Icons.local_florist_rounded, size: 24, color: const Color(0xFFE9A3B2).withValues(alpha: .85))),
-            Positioned(bottom: 30, right: 20, child: Icon(Icons.spa_rounded, size: 24, color: const Color(0xFF78B99A).withValues(alpha: .8))),
-            Positioned(top: 112, right: 30, child: Transform.rotate(
-              angle: reduced ? 0 : math.sin(idle.value * math.pi * 2) * .12,
-              child: const Icon(Icons.flutter_dash_rounded, size: 25, color: Color(0xFFEDB0C9)),
-            )),
-            Positioned(bottom: 64, left: 30, child: Icon(Icons.auto_awesome_rounded,
-              size: 17, color: const Color(0xFFE7B959).withValues(alpha: .7))),
+            Positioned(bottom: 0, left: 0, right: 0, height: 70,
+              child: DecoratedBox(decoration: BoxDecoration(
+                color: widget.room.floor,
+                borderRadius: const BorderRadius.vertical(top: Radius.elliptical(300, 50)),
+              ))),
+            Positioned(top: 28, left: 22,
+              child: Icon(widget.room.feature, size: 42, color: const Color(0xfff9d998))),
+            if (widget.room == PetRoom.garden) ...[
+              const Positioned(top: 42, right: 20,
+                child: Icon(Icons.cloud_rounded, size: 42, color: Color(0xc0ffffff))),
+              const Positioned(bottom: 18, left: 18,
+                child: Icon(Icons.local_florist_rounded, size: 24, color: Color(0xffe9a3b2))),
+              Positioned(top: 112, right: 30, child: Transform.rotate(
+                angle: reduced ? 0 : math.sin(idle.value * math.pi * 2) * .12,
+                child: const Icon(Icons.flutter_dash_rounded, size: 25, color: Color(0xffedb0c9)),
+              )),
+            ] else if (widget.room == PetRoom.cozy) ...[
+              const Positioned(top: 44, right: 21,
+                child: Icon(Icons.light_rounded, size: 35, color: Color(0xffb56d65))),
+              const Positioned(bottom: 20, left: 18,
+                child: Icon(Icons.yard_rounded, size: 30, color: Color(0xff799f8b))),
+            ] else ...[
+              for (final (x, y, size) in const [(24.0, 92.0, 13.0), (65.0, 37.0, 14.0), (34.0, 122.0, 19.0)])
+                Positioned(top: y, right: x,
+                  child: Icon(Icons.star_rounded, size: size, color: const Color(0xffffe3a7))),
+            ],
             Positioned(bottom: 14, child: Container(width: 170 + y * .55, height: 24,
               decoration: BoxDecoration(color: const Color(0xFF597F6C).withValues(alpha: .12),
                 borderRadius: BorderRadius.circular(100)))),
@@ -182,7 +213,9 @@ class _PetSceneState extends State<PetScene> with TickerProviderStateMixin {
                     fontSize: 14, fontWeight: FontWeight.w700)),
               ),
             )),
-            const Positioned(bottom: 7, right: 14, child: Text('Погладь мене ♡',style:TextStyle(fontSize:12,color:Color(0xFF456555)))),
+            Positioned(bottom: 7, right: 14,
+              child: Text('Погладь мене ♡', style: TextStyle(fontSize: 12,
+                color: widget.room == PetRoom.stars ? Colors.white : const Color(0xff456555)))),
           ]);
         }),
       ),
