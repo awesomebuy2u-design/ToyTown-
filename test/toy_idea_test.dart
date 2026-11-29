@@ -38,11 +38,26 @@ void main() {
         ),
       );
 
+      final title = find.byKey(const ValueKey('toy-idea-title'));
+      final description = find.byKey(const ValueKey('toy-idea-description'));
+
+      Future<void> tapVisible(Finder finder) async {
+        await tester.scrollUntilVisible(
+          finder,
+          175,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.ensureVisible(finder);
+        await tester.pumpAndSettle();
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
       await tester.pumpWidget(app());
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextFormField), 'Ведмедик');
-      await tester.tap(find.text('Обміняти'));
-      await tester.tap(find.text('Зберегти чернетку'));
+      await tester.enterText(title, 'Ведмедик');
+      await tapVisible(find.text('Обміняти'));
+      await tapVisible(find.text('Зберегти чернетку'));
       await tester.pumpAndSettle();
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -65,10 +80,7 @@ void main() {
       await tester.tap(oldDraft);
       await tester.pumpAndSettle();
       expect(
-        tester
-            .widget<TextFormField>(find.byType(TextFormField))
-            .controller!
-            .text,
+        tester.widget<TextFormField>(title).controller!.text,
         'Зоряний конструктор',
       );
       expect(
@@ -78,12 +90,29 @@ void main() {
         isTrue,
       );
 
-      await tester.tap(find.text('Увійти разом із дорослим'));
+      expect(
+        tester.widget<TextFormField>(description).controller!.text,
+        isEmpty,
+      );
+      expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Вживана'))
+            .selected,
+        isTrue,
+      );
+      await tester.enterText(description, 'Усі деталі в коробці');
+      await tapVisible(find.widgetWithText(ChoiceChip, 'Нова'));
+      await tapVisible(find.text('Увійти разом із дорослим'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('До оголошення'));
+      await tapVisible(find.text('До оголошення'));
       await tester.pumpAndSettle();
       expect(find.text('Нова іграшка'), findsOneWidget);
       expect(find.text('Зоряний конструктор'), findsOneWidget);
+      expect(find.text('Усі деталі в коробці'), findsOneWidget);
+      final form = tester.widget<AddListingScreen>(
+        find.byType(AddListingScreen),
+      );
+      expect(form.initialIdea!.condition.listingValue, 'new');
       await tester.scrollUntilVisible(
         find.text('Ціна, грн'),
         220,
@@ -93,22 +122,26 @@ void main() {
 
       await tester.pageBack();
       await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView).first, const Offset(0, 450));
+      await tester.pumpAndSettle();
       expect(
-        tester
-            .widget<TextFormField>(find.byType(TextFormField))
-            .controller!
-            .text,
+        tester.widget<TextFormField>(title).controller!.text,
         'Зоряний конструктор',
       );
       expect(
-        find.text('Чернетку збережено на цьому пристрої.'),
-        findsOneWidget,
+        tester.widget<TextFormField>(description).controller!.text,
+        'Усі деталі в коробці',
       );
-      await tester.tap(find.text('Видалити чернетку'));
+      await tapVisible(find.text('Видалити чернетку'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Видалити'));
       await tester.pumpAndSettle();
       expect(find.text('Зоряний конструктор'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('Ведмедик'),
+        175,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Ведмедик'), findsOneWidget);
     },
   );

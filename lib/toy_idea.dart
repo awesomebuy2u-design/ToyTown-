@@ -12,18 +12,44 @@ enum ToyIdeaFormat {
   final String label;
 }
 
+enum ToyIdeaCondition {
+  used('Вживана'),
+  newToy('Нова');
+
+  const ToyIdeaCondition(this.label);
+  final String label;
+
+  String get listingValue => this == newToy ? 'new' : 'used';
+}
+
 class ToyIdea {
-  const ToyIdea(this.title, this.format);
+  const ToyIdea(
+    this.title,
+    this.format, {
+    this.description = '',
+    this.condition = ToyIdeaCondition.used,
+  });
 
   final String title;
   final ToyIdeaFormat format;
+  final String description;
+  final ToyIdeaCondition condition;
 
   factory ToyIdea.fromMap(Map<String, dynamic> data) => ToyIdea(
     data['title'] as String,
     ToyIdeaFormat.values.asNameMap()[data['format']] ?? ToyIdeaFormat.gift,
+    description: data['description'] as String? ?? '',
+    condition: data['condition'] == 'new'
+        ? ToyIdeaCondition.newToy
+        : ToyIdeaCondition.used,
   );
 
-  Map<String, String> toMap() => {'title': title, 'format': format.name};
+  Map<String, String> toMap() => {
+    'title': title,
+    'format': format.name,
+    'description': description,
+    'condition': condition.listingValue,
+  };
 }
 
 class ToyIdeaScreen extends StatefulWidget {
@@ -46,11 +72,13 @@ class _ToyIdeaScreenState extends State<ToyIdeaScreen> {
   static const _storageKey = 'toytown.shop.toyIdea';
   final _storage = SharedPreferencesAsync();
   final _title = TextEditingController();
+  final _description = TextEditingController();
   final _form = GlobalKey<FormState>();
   final _scroll = ScrollController();
   List<ToyIdea> _ideas = [];
   int? _selected;
   ToyIdeaFormat _format = ToyIdeaFormat.gift;
+  ToyIdeaCondition _condition = ToyIdeaCondition.used;
   bool _loading = true;
   bool _busy = false;
   String? _message;
@@ -82,6 +110,8 @@ class _ToyIdeaScreenState extends State<ToyIdeaScreen> {
     _selected = selection;
     final idea = selection == null ? null : _ideas[selection];
     _title.text = idea?.title ?? '';
+    _description.text = idea?.description ?? '';
+    _condition = idea?.condition ?? ToyIdeaCondition.used;
     _format = idea?.format ?? ToyIdeaFormat.gift;
     _message = null;
   }
@@ -93,7 +123,12 @@ class _ToyIdeaScreenState extends State<ToyIdeaScreen> {
 
   Future<void> _save({bool continueToListing = false}) async {
     if (_busy || !_form.currentState!.validate()) return;
-    final idea = ToyIdea(_title.text.trim(), _format);
+    final idea = ToyIdea(
+      _title.text.trim(),
+      _format,
+      description: _description.text.trim(),
+      condition: _condition,
+    );
     final index = _selected ?? _ideas.length;
     final updated = [..._ideas];
     if (_selected == null) {
@@ -170,6 +205,7 @@ class _ToyIdeaScreenState extends State<ToyIdeaScreen> {
   @override
   void dispose() {
     _title.dispose();
+    _description.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -190,6 +226,7 @@ class _ToyIdeaScreenState extends State<ToyIdeaScreen> {
                 ),
                 const SizedBox(height: 16),
                 TextFormField(
+                  key: const ValueKey('toy-idea-title'),
                   controller: _title,
                   enabled: !_busy,
                   maxLength: 80,
@@ -202,6 +239,36 @@ class _ToyIdeaScreenState extends State<ToyIdeaScreen> {
                       ? 'Вкажи назву іграшки.'
                       : null,
                 ),
+                TextFormField(
+                  key: const ValueKey('toy-idea-description'),
+                  controller: _description,
+                  enabled: !_busy,
+                  maxLength: 500,
+                  maxLines: 3,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(
+                    labelText: 'Опис іграшки',
+                    helperText:
+                        'Лише про іграшку: комплектність або сліди використання.',
+                    helperMaxLines: 2,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const Text('Стан іграшки'),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final condition in ToyIdeaCondition.values)
+                      ChoiceChip(
+                        label: Text(condition.label),
+                        selected: condition == _condition,
+                        onSelected: _busy
+                            ? null
+                            : (_) => setState(() => _condition = condition),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
                   runSpacing: 4,
