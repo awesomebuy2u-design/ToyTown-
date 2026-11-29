@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -7,10 +9,15 @@ import 'package:toytown/toy_idea.dart';
 
 void main() {
   testWidgets(
-    'offline idea survives reopening and prefills a cancellable listing',
+    'legacy and new drafts coexist and the chosen one prefills a listing',
     (tester) async {
       SharedPreferencesAsyncPlatform.instance =
-          InMemorySharedPreferencesAsync.empty();
+          InMemorySharedPreferencesAsync.withData({
+            'toytown.shop.toyIdea': jsonEncode({
+              'title': 'Зоряний конструктор',
+              'format': 'sale',
+            }),
+          });
       final navigator = GlobalKey<NavigatorState>();
       var signedIn = false;
 
@@ -33,8 +40,8 @@ void main() {
 
       await tester.pumpWidget(app());
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextFormField), 'Зоряний конструктор');
-      await tester.tap(find.text('Продати'));
+      await tester.enterText(find.byType(TextFormField), 'Ведмедик');
+      await tester.tap(find.text('Обміняти'));
       await tester.tap(find.text('Зберегти чернетку'));
       await tester.pumpAndSettle();
 
@@ -42,7 +49,28 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pumpWidget(app());
       await tester.pumpAndSettle();
-      expect(find.text('Зоряний конструктор'), findsOneWidget);
+      final oldDraft = find.byKey(const ValueKey('toy-idea-0'));
+      final newDraft = find.byKey(const ValueKey('toy-idea-1'));
+      await tester.scrollUntilVisible(
+        newDraft,
+        160,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(
+        find.descendant(of: newDraft, matching: find.text('Ведмедик')),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(oldDraft);
+      await tester.pumpAndSettle();
+      await tester.tap(oldDraft);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextFormField>(find.byType(TextFormField))
+            .controller!
+            .text,
+        'Зоряний конструктор',
+      );
       expect(
         tester
             .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Продати'))
@@ -65,11 +93,23 @@ void main() {
 
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(find.text('Зоряний конструктор'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextFormField>(find.byType(TextFormField))
+            .controller!
+            .text,
+        'Зоряний конструктор',
+      );
       expect(
         find.text('Чернетку збережено на цьому пристрої.'),
         findsOneWidget,
       );
+      await tester.tap(find.text('Видалити чернетку'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Видалити'));
+      await tester.pumpAndSettle();
+      expect(find.text('Зоряний конструктор'), findsNothing);
+      expect(find.text('Ведмедик'), findsOneWidget);
     },
   );
 }
