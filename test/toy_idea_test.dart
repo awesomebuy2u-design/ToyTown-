@@ -129,8 +129,8 @@ void main() {
         'Зоряний конструктор',
       );
       expect(
-        find.text('Чернетку збережено на цьому пристрої.'),
-        findsOneWidget,
+        tester.widget<TextFormField>(description).controller!.text,
+        'Усі деталі в коробці',
       );
       await tapVisible(find.text('Видалити чернетку'));
       await tester.pumpAndSettle();
