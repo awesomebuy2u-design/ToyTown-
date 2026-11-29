@@ -594,6 +594,8 @@ class _AddListingScreenState extends State<AddListingScreen> {
     final idea = widget.initialIdea;
     if (idea != null) {
       title.text = idea.title;
+      description.text = idea.description;
+      condition = idea.condition.listingValue;
       deal = idea.format.name;
     }
     loadCity();
