@@ -236,29 +236,38 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     await act('decorate');
   }
 
+  bool get canCustomizePet =>
+      ready && !saving && legacyProgress == null && (!online || familyId != null);
+
   Future<void> customize(String choice, String value) async {
-    if (!ready || saving || !online || legacyProgress != null || familyId == null) return;
+    if (!canCustomizePet || (!online && choice != 'pet')) return;
     final ticket = generation;
-    final user = widget.client!.auth.currentUser!.id;
-    final target = familyId!;
+    final user = widget.client?.auth.currentUser?.id;
+    final target = familyId;
     setState(() { saving = true; error = null; });
     try {
-      final data = Map<String, dynamic>.from(await widget.client!.rpc('customize_family_world', params: {
-        'target_family': target, 'choice': choice, 'value': value,
-      }));
+      final Map<String, dynamic> data;
+      if (user == null) {
+        final saved = await saveGuestProgress(ticket, {'petKind': value});
+        if (saved == null) return;
+        data = saved;
+      } else {
+        data = Map<String, dynamic>.from(await widget.client!.rpc('customize_family_world', params: {
+          'target_family': target, 'choice': choice, 'value': value,
+        }));
+      }
       if (current(ticket, user)) setState(() => applyProgress(data));
     } catch (_) {
-      if (current(ticket, user)) setState(() => error = 'Не вдалося зберегти зміну. Оновіть прогрес і перевірте з’єднання та кількість зірочок.');
+      if (current(ticket, user)) setState(() => error = user == null
+        ? 'Не вдалося зберегти вибір на пристрої. Спробуйте ще раз.'
+        : 'Не вдалося зберегти зміну. Оновіть прогрес і перевірте з’єднання та кількість зірочок.');
     } finally {
       if (current(ticket, user)) setState(() => saving = false);
     }
   }
 
-  bool get canDressPet =>
-      ready && !saving && legacyProgress == null && (!online || familyId != null);
-
   Future<void> dressPet(String slot, String item) async {
-    if (!canDressPet) return;
+    if (!canCustomizePet) return;
     final ticket = generation;
     final user = widget.client?.auth.currentUser?.id;
     final target = familyId;
@@ -413,7 +422,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
   ]);
 
   Widget wardrobe() {
-    final enabled = canDressPet;
+    final enabled = canCustomizePet;
     return Container(margin:const EdgeInsets.symmetric(vertical:16),padding:const EdgeInsets.all(16),
       decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(24)),
       child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -535,11 +544,11 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
             PetScene(key:ValueKey(petKind),kind:petKind,name:petName,grown:careCount>=3,hat:petHat,bow:petBow,outfit:petOutfit,activity:lastActivity,reaction:reaction,showTricks:true),
             const SizedBox(height:12),
             Text(petName, style: Theme.of(context).textTheme.headlineSmall),
-            if (!online) const Text('Увійдіть у родину, щоб обрати друга й дати йому ім’я.'),
+            if (!online) const Text('Увійдіть у родину, щоб дати другу ім’я.'),
             Wrap(spacing: 8, children: [
               for (final option in const [('dog', '🐶 Песик'), ('cat', '🐱 Котик'), ('bunny', '🐰 Зайчик')])
                 ChoiceChip(label: Text(option.$2), selected: petKind == option.$1,
-                  onSelected: !ready || saving || !online || legacyProgress != null ? null : (_) => customize('pet', option.$1)),
+                  onSelected: canCustomizePet ? (_) => customize('pet', option.$1) : null),
             ]),
             TextButton.icon(onPressed: !ready || saving || !online || legacyProgress != null ? null : renamePet,
               icon: const Icon(Icons.edit_outlined), label: const Text('Змінити ім’я')),

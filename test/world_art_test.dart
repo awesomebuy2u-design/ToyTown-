@@ -82,6 +82,42 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('all tricks run in order and a new command interrupts the show', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: true), child: child!,
+      ),
+      home: const Scaffold(body: PetScene(kind: 'dog', name: 'Друг', grown: true,
+        hat: false, bow: false, outfit: 'none', showTricks: true)),
+    ));
+    final show = find.byKey(const ValueKey('pet-trick-show'));
+    Finder feedback(String action) => find.byKey(ValueKey('pet-feedback-$action'));
+    Future<void> nextTrick() async {
+      await tester.pump(const Duration(milliseconds: 875));
+      await tester.pump();
+    }
+
+    await tester.tap(show);
+    await tester.pump();
+    expect(feedback('hop'), findsOneWidget);
+    await nextTrick();
+    expect(feedback('bow'), findsOneWidget);
+    await nextTrick();
+    expect(feedback('turn'), findsOneWidget);
+    await nextTrick();
+    expect(feedback('turn'), findsNothing);
+
+    await tester.tap(show);
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('pet-trick-turn')));
+    await tester.pump();
+    expect(feedback('turn'), findsOneWidget);
+    await nextTrick();
+    expect(feedback('bow'), findsNothing);
+    expect(feedback('turn'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('pet assets and wardrobe render with reduced motion and shop decor', (tester) async {
     await tester.binding.setSurfaceSize(const Size(400, 820));
     addTearDown(() => tester.binding.setSurfaceSize(null));

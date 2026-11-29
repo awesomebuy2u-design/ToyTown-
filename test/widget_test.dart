@@ -129,7 +129,7 @@ void main() {
     expect(find.byKey(const ValueKey('world-play-sorting')), findsOneWidget);
   });
 
-  testWidgets('guest wardrobe previews clothing and retains it after care and reopening', (tester) async {
+  testWidgets('guest keeps their selected pet and outfit after care and reopening', (tester) async {
     SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.withData({
       'toytown.world.legacyFamily': 'family-a',
       'toytown.world.progress': jsonEncode({'stars': 9, 'careCount': 3, 'petOutfit': 'mint'}),
@@ -157,6 +157,8 @@ void main() {
     await tester.pumpWidget(world());
     await tester.pumpAndSettle();
     await openPet();
+    expect(tester.widget<PetScene>(find.byType(PetScene)).kind, 'dog');
+    await press('🐱 Котик');
     final preview = find.byKey(const ValueKey('wardrobe-preview'));
     await tester.scrollUntilVisible(preview, 160, scrollable: find.byType(Scrollable).first);
     expect(tester.widget<PetPortrait>(preview).outfit, 'none');
@@ -172,6 +174,7 @@ void main() {
     await openPet();
     await tester.scrollUntilVisible(preview, 160, scrollable: find.byType(Scrollable).first);
     final saved = tester.widget<PetPortrait>(preview);
+    expect(saved.kind, 'cat');
     expect(saved.outfit, 'coral');
     expect(saved.hat, isTrue);
     expect(tester.takeException(), isNull);
