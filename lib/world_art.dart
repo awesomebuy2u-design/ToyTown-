@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart' show TickerCanceled, TickerFuture;
 
 /// Raster fur sprites with lightweight transforms; no video/network dependency.
 class PetScene extends StatefulWidget {
@@ -15,11 +16,27 @@ class PetScene extends StatefulWidget {
 class _PetSceneState extends State<PetScene> with TickerProviderStateMixin {
   late final idle = AnimationController(vsync: this, duration: const Duration(milliseconds: 2600));
   late final delight = AnimationController(vsync: this, duration: const Duration(milliseconds: 850));
+  static const _tricks = [
+    ('hop', 'Стрибни', Icons.arrow_upward_rounded),
+    ('bow', 'Вклонись', Icons.arrow_downward_rounded),
+    ('turn', 'Покрутись', Icons.refresh_rounded),
+  ];
   String _action = 'stroke';
 
-  void _react(String action) {
+  TickerFuture _react(String action) {
     setState(() => _action = action);
-    delight.forward(from: 0);
+    return delight.forward(from: 0);
+  }
+
+  Future<void> _performTricks() async {
+    try {
+      for (final (action, _, _) in _tricks) {
+        if (!mounted) return;
+        await _react(action).orCancel;
+      }
+    } on TickerCanceled {
+      // A new command or leaving the scene stops the current performance.
+    }
   }
 
   @override
@@ -48,17 +65,19 @@ class _PetSceneState extends State<PetScene> with TickerProviderStateMixin {
           spacing: 6,
           runSpacing: 4,
           children: [
-            for (final (action, label, icon) in const [
-              ('hop', 'Стрибни', Icons.arrow_upward_rounded),
-              ('bow', 'Вклонись', Icons.arrow_downward_rounded),
-              ('turn', 'Покрутись', Icons.refresh_rounded),
-            ])
+            for (final (action, label, icon) in _tricks)
               FilledButton.tonalIcon(
                 key: ValueKey('pet-trick-$action'),
                 onPressed: () => _react(action),
                 icon: Icon(icon, size: 16),
                 label: Text(label),
               ),
+            OutlinedButton.icon(
+              key: const ValueKey('pet-trick-show'),
+              onPressed: _performTricks,
+              icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+              label: const Text('Усі трюки'),
+            ),
           ],
         ),
       ],
