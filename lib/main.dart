@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import 'toytown_world.dart';
 import 'listing.dart';
 import 'listing_draft_submission.dart';
+import 'toy_idea.dart';
 import 'family_shops.dart';
 import 'family_shops_map.dart';
 import 'content_actions.dart';
@@ -50,8 +51,8 @@ class ToyTownApp extends StatelessWidget {
 class WorldScreen extends StatelessWidget {
   const WorldScreen({super.key});
 
-  void openOnline(BuildContext context, int tab, {bool shops = false, bool browsing = false}) {
-    Navigator.of(context).push(MaterialPageRoute<void>(
+  Future<void> openOnline(BuildContext context, int tab, {bool shops = false, bool browsing = false}) {
+    return Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => hasBackend ? AuthGate(initialTab: tab, shops: shops, browsing: browsing) : const SetupScreen(),
     ));
   }
@@ -63,9 +64,18 @@ class WorldScreen extends StatelessWidget {
     openParent: () => openOnline(context, 4),
     openShops: () => openOnline(context, 0, shops: true),
     openMyListings: () => openOnline(context, 1),
+    openToyIdea: () => Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (ideaContext) => ToyIdeaScreen(
+        isSignedIn: () => db?.auth.currentUser != null,
+        signIn: () => openOnline(ideaContext, 4),
+        openListing: (idea) async => await Navigator.of(ideaContext).push<bool>(
+          MaterialPageRoute(builder: (_) => AddListingScreen(initialIdea: idea)),
+        ) == true,
+      ),
+    )),
     openChats: () => openOnline(context, 5),
     addShelfToy: (shelf) async {
-      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AddListingScreen(shelf: shelf)));
+      await Navigator.of(context).push(MaterialPageRoute<bool>(builder: (_) => AddListingScreen(shelf: shelf)));
     },
     openOwnListing: (item) async {
       await Navigator.of(context).push(MaterialPageRoute<bool>(builder: (_) => ListingDetails(
@@ -194,7 +204,7 @@ class _HomeShellState extends State<HomeShell> {
     ]),
     body: pages[index],
     floatingActionButton: index == 1 ? FloatingActionButton.extended(
-      onPressed: () => Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (_) => const AddListingScreen())),
+      onPressed: () => Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<bool>(builder: (_) => const AddListingScreen())),
       icon: const Icon(Icons.add), label: const Text('Додати іграшку')) : null,
     bottomNavigationBar: NavigationBar(selectedIndex: index, onDestinationSelected: (v) => setState(() => index = v), destinations: const [
       NavigationDestination(icon: Icon(Icons.storefront_outlined), selectedIcon: Icon(Icons.storefront), label: 'Каталог'),
@@ -561,8 +571,9 @@ class StatusChip extends StatelessWidget {
 }
 
 class AddListingScreen extends StatefulWidget {
-  const AddListingScreen({super.key, this.shelf});
+  const AddListingScreen({super.key, this.shelf, this.initialIdea});
   final int? shelf;
+  final ToyIdea? initialIdea;
   @override
   State<AddListingScreen> createState() => _AddListingScreenState();
 }
@@ -580,6 +591,11 @@ class _AddListingScreenState extends State<AddListingScreen> {
   @override
   void initState() {
     super.initState();
+    final idea = widget.initialIdea;
+    if (idea != null) {
+      title.text = idea.title;
+      deal = idea.format.name;
+    }
     loadCity();
   }
   Future<void> loadCity() async {
@@ -719,7 +735,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('Оголошення надіслано батькам на підтвердження.')));
-      Navigator.pop(context);
+      Navigator.pop(context, true);
     } on FormatException catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(error.message)));
