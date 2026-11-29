@@ -129,7 +129,7 @@ void main() {
     expect(find.byKey(const ValueKey('world-play-sorting')), findsOneWidget);
   });
 
-  testWidgets('guest keeps their selected pet and outfit after care and reopening', (tester) async {
+  testWidgets('guest keeps their named pet, room and outfit after reopening', (tester) async {
     SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.withData({
       'toytown.world.legacyFamily': 'family-a',
       'toytown.world.progress': jsonEncode({'stars': 9, 'careCount': 3, 'petOutfit': 'mint'}),
@@ -159,6 +159,14 @@ void main() {
     await openPet();
     expect(tester.widget<PetScene>(find.byType(PetScene)).kind, 'dog');
     await press('🐱 Котик');
+    await press('Змінити ім’я');
+    await tester.enterText(find.byType(TextFormField), 'Мурчик');
+    await tester.tap(find.text('Зберегти'));
+    await tester.pumpAndSettle();
+    await press('Зоряна кімната');
+    await tester.drag(find.byType(ListView).first, const Offset(0, 650));
+    await tester.pumpAndSettle();
+    expect(tester.widget<PetScene>(find.byType(PetScene)).room, PetRoom.stars);
     final preview = find.byKey(const ValueKey('wardrobe-preview'));
     await tester.scrollUntilVisible(preview, 160, scrollable: find.byType(Scrollable).first);
     expect(tester.widget<PetPortrait>(preview).outfit, 'none');
@@ -172,6 +180,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('ToyTown · ⭐ 3'), findsOneWidget);
     await openPet();
+    final restored = tester.widget<PetScene>(find.byType(PetScene));
+    expect(restored.name, 'Мурчик');
+    expect(restored.room, PetRoom.stars);
     await tester.scrollUntilVisible(preview, 160, scrollable: find.byType(Scrollable).first);
     final saved = tester.widget<PetPortrait>(preview);
     expect(saved.kind, 'cat');
