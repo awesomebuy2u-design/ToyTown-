@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
-/// Server-confirmed daily tasks. The client never calculates the star reward.
+/// Daily care tasks for both families and guests.
 class DailyPetTasks extends StatelessWidget {
   const DailyPetTasks({super.key, required this.completed, required this.enabled,
-    required this.onAction});
+    required this.onAction, this.earnsStars = true});
 
   final Map<String, bool> completed;
-  final bool enabled;
+  final bool enabled, earnsStars;
   final ValueChanged<String> onAction;
 
   @override
@@ -19,7 +19,7 @@ class DailyPetTasks extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Пригоди на сьогодні', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
-          Text('Виконано $done із 3 · по 1 ⭐ за завдання'),
+          Text('Виконано $done із 3${earnsStars ? ' · по 1 ⭐ за завдання' : ''}'),
           const SizedBox(height: 8),
           LinearProgressIndicator(value: done / 3,
             semanticsLabel: 'Щоденні завдання', semanticsValue: '$done із 3'),
@@ -37,7 +37,8 @@ class DailyPetTasks extends StatelessWidget {
               label: Text(completed[task.$1] == true ? '${task.$2} · виконано' : task.$2),
             )),
           ),
-          Text(done == 3 ? 'Усе готово! Друг радіє твоїй турботі ♡' : 'Нові завдання щодня за київським часом.'),
+          Text(done == 3 ? 'Усе готово! Друг радіє твоїй турботі ♡' : earnsStars ? 'Нові завдання щодня за київським часом.'
+            : 'Нові завдання щодня за часом пристрою.'),
         ]),
       ),
     );

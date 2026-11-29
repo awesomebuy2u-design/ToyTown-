@@ -46,6 +46,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
   String petKind = 'dog', petName = 'Дружок', petOutfit = 'none';
   bool petHat = false, petBow = false;
   Map<String, bool> dailyTasks = {};
+  int? guestTaskDay;
   String shopTheme = 'mint', shopFront = 'classic', lastActivity = 'stroke';
   bool gameOpen = false;
   int reaction = 0;
@@ -53,6 +54,9 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
   bool roomReady = false;
 
   bool get online => widget.client?.auth.currentUser != null;
+  Map<String, bool> get visibleDailyTasks =>
+      online || guestTaskDay == today ? dailyTasks : const {};
+  static const _dailyPetActions = ['feed', 'play', 'brush'];
 
   int get today {
     final now = DateTime.now();
@@ -115,6 +119,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
   }
 
   void applyProgress(Map<String, dynamic> data) {
+    guestTaskDay = data['guestTaskDay'] as int?;
     if (data['dailyTasks'] is Map) {
       dailyTasks = Map<String, bool>.from(data['dailyTasks'] as Map);
     }
@@ -145,7 +150,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
       ready = false; saving = false; error = null; legacyProgress = null;
       stars = 0; careCount = 0; lastCareDay = null; decorated = false;
       familyId = null; cloudStored = false;
-      dailyTasks = {}; shopTheme = 'mint'; shopFront = 'classic'; lastActivity = 'stroke'; reaction = 0;
+      dailyTasks = {}; guestTaskDay = null; shopTheme = 'mint'; shopFront = 'classic'; lastActivity = 'stroke'; reaction = 0;
       flowers = false; awning = false; petKind = 'dog'; petName = 'Дружок'; petHat = false; petBow = false; petOutfit = 'none';
     });
     try {
@@ -348,6 +353,29 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     setState(() { lastActivity = action; reaction++; });
   }
 
+  Future<void> completeGuestTask(String action) async {
+    if (!ready || saving || !_dailyPetActions.contains(action)) return;
+    final ticket = generation;
+    final day = today;
+    final completed = visibleDailyTasks;
+    setState(() { saving = true; error = null; });
+    try {
+      if (completed[action] != true) {
+        final data = await saveGuestProgress(ticket, {
+          'guestTaskDay': day,
+          'dailyTasks': {...completed, action: true},
+        });
+        if (data == null || !current(ticket, null)) return;
+        setState(() => applyProgress(data));
+      }
+      if (current(ticket, null)) await showPetReaction(action, ticket, null);
+    } catch (_) {
+      if (current(ticket, null)) setState(() => error = 'Не вдалося зберегти завдання на пристрої.');
+    } finally {
+      if (current(ticket, null)) setState(() => saving = false);
+    }
+  }
+
   Future<void> dailyAction(String action) async {
     if (!ready || saving || !online || legacyProgress != null || familyId == null) return;
     final ticket = generation;
@@ -360,7 +388,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
       }));
       if (!current(ticket, user)) return;
       setState(() => applyProgress(data));
-      if (const ['feed', 'play', 'brush'].contains(action)) {
+      if (_dailyPetActions.contains(action)) {
         await showPetReaction(action, ticket, user);
         if (!current(ticket, user)) return;
         final message = data['rewarded'] == true
@@ -388,7 +416,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
         if (online) {
           await dailyAction('play');
         } else {
-          await showPetReaction('play', ticket, user);
+          await completeGuestTask('play');
         }
       }
     } finally {
@@ -409,20 +437,27 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
   }
 
   Future<void> handleDailyTask(String action) async {
-    if (action == 'play') { await playMemoryGame(); }
-    else { await dailyAction(action); }
+    if (action == 'play') {
+      await playMemoryGame();
+    } else if (online) {
+      await dailyAction(action);
+    } else {
+      await completeGuestTask(action);
+    }
   }
 
   Widget dailyAdventures() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    DailyPetTasks(completed: dailyTasks,
-      enabled: ready && !saving && online && familyId != null && legacyProgress == null,
-      onAction: handleDailyTask),
+    DailyPetTasks(
+      completed: visibleDailyTasks,
+      enabled: canCustomizePet && !gameOpen,
+      earnsStars: online,
+      onAction: handleDailyTask,
+    ),
     FilledButton.tonalIcon(
       onPressed: ready && !saving && !gameOpen ? playMemoryGame : null,
       icon: const Icon(Icons.extension_rounded), label: const Text('Зіграти у «Знайди пару»')),
-    const Text('Повторні ігри доступні завжди. Зірочка за гру — раз на день.'),
-    if (!online) TextButton(onPressed: widget.openParent,
-      child: const Text('Увійти, щоб виконувати завдання та отримувати зірочки')),
+    if (online) const Text('Зірочка за гру — раз на день.'),
+    if (!online) const Text('Гостьові завдання зберігаються на пристрої.'),
   ]);
 
   Widget shopThemes() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

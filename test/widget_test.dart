@@ -191,6 +191,44 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('guest care tasks restore today and discard yesterday', (tester) async {
+    SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.withData({
+      'toytown.world.progress': jsonEncode({
+        'guestTaskDay': 0,
+        'dailyTasks': {'brush': true},
+        'stars': 3,
+      }),
+    });
+    Widget world() => MaterialApp(
+      home: ToyTownWorld(openListings: () {}, openParent: () {}),
+    );
+
+    Future<void> findTasks() async {
+      await tester.tap(find.byType(NavigationDestination).at(1));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('daily-feed')), 160, scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(world());
+    await tester.pumpAndSettle();
+    await findTasks();
+    expect(find.text('Виконано 0 із 3'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('daily-feed')));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(world());
+    await tester.pumpAndSettle();
+    expect(find.text('ToyTown · ⭐ 3'), findsOneWidget);
+    await findTasks();
+    expect(find.text('Виконано 1 із 3'), findsOneWidget);
+    expect(find.text('Нагодувати друга · виконано'), findsOneWidget);
+    expect(find.text('Причесати друга · виконано'), findsNothing);
+  });
+
   testWidgets('assigned legacy progress does not appear in guest mode', (tester) async {
     SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.withData({
       'toytown.world.legacyFamily': 'family-a',
