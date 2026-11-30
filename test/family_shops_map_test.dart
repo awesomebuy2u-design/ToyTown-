@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:toytown/family_shops.dart';
 import 'package:toytown/family_shops_map.dart';
 import 'package:toytown/listing.dart';
+import 'package:toytown/main.dart' show CatalogScreen;
 import 'package:toytown/settlements.dart';
 
 PublicFamilyShop shop(String id, {String city = 'Полтава'}) =>
@@ -52,17 +53,47 @@ Future<SettlementIndex> places() async => SettlementIndex.fromRows([
       ],
     ]);
 
-Widget screen(MapShops repo, {double scale = 1}) => MaterialApp(
-    builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(
-            disableAnimations: true, textScaler: TextScaler.linear(scale)),
-        child: child!),
-    home: Scaffold(
-        body: FamilyShopsMapScreen(
-            repository: repo,
-            loadSettlements: places,
-            showTiles: false,
-            listingBuilder: (item) => Text(item.title))));
+Widget screen(MapShops repo, {double scale = 1, bool withCatalog = false}) =>
+    MaterialApp(
+        builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+                disableAnimations: true, textScaler: TextScaler.linear(scale)),
+            child: child!),
+        home: Builder(
+            builder: (context) => Scaffold(
+                body: FamilyShopsMapScreen(
+                    openCityListings: withCatalog
+                        ? (city) => Navigator.of(context).push<void>(
+                              MaterialPageRoute(
+                                  builder: (_) => Scaffold(
+                                        body: CatalogScreen(
+                                          readOnly: true,
+                                          city: city,
+                                          loadListings: () async => [
+                                            Listing.fromMap({
+                                              'id': 'A',
+                                              'title': 'Конструктор',
+                                              'city': 'м. Полтава'
+                                            }),
+                                            Listing.fromMap({
+                                              'id': 'B',
+                                              'title': 'Потяг',
+                                              'city': 'Полтава'
+                                            }),
+                                            Listing.fromMap({
+                                              'id': 'C',
+                                              'title': 'Лялька',
+                                              'city': 'Київ'
+                                            }),
+                                          ],
+                                        ),
+                                      )),
+                            )
+                        : null,
+                    repository: repo,
+                    loadSettlements: places,
+                    showTiles: false,
+                    listingBuilder: (item) => Text(item.title)))));
 
 Future<void> show(WidgetTester tester, Finder finder,
     {bool reverse = false}) async {
@@ -109,6 +140,28 @@ void main() {
     await show(tester, find.text('Іграшка B'));
     expect(find.text('Іграшка A'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a searched city opens a catalog scoped to that city',
+      (tester) async {
+    final repo = MapShops();
+    await tester.pumpWidget(screen(repo, withCatalog: true));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('map-search')), 'Полтава');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Іграшки · Полтава'));
+    await tester.pumpAndSettle();
+    expect(find.text('Конструктор'), findsOneWidget);
+    expect(find.text('Потяг'), findsOneWidget);
+    expect(find.text('Лялька'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'Потяг');
+    await tester.pumpAndSettle();
+    expect(find.text('Конструктор'), findsNothing);
+    expect(find.text('Лялька'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Полтава'), findsOneWidget);
   });
 
   testWidgets('a map marker selects its city', (tester) async {
