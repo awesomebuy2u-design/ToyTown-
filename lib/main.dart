@@ -283,7 +283,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   Future<void> refresh() async {
     final updated = load();
-    setState(() => future = updated);
+    setState(() {
+      future = updated;
+    });
     try {
       await updated;
     } catch (_) {
