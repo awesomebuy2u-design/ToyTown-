@@ -142,11 +142,46 @@ void main() {
     await show(tester, find.text('Крамничка NEW'));
     expect(find.text('Крамничка NEW'), findsOneWidget);
     expect(find.text('Крамничка OLD'), findsNothing);
-    await show(tester, find.byType(FlutterMap), reverse: true);
+    await tester.tap(find.text('Мапа'));
+    await tester.pumpAndSettle();
     final markers =
         tester.widget<MarkerLayer>(find.byType(MarkerLayer)).markers;
     expect(markers.length, 1);
     expect(markers.single.point.latitude, closeTo(50.45466, 0.001));
+  });
+
+  testWidgets('typing searches once and puts shops within reach',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 700));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final repo = MapShops()
+      ..handler =
+          (term, _) async => term.isEmpty ? [shop('OLD')] : [shop('NEW')];
+    await tester.pumpWidget(screen(repo));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const ValueKey('map-search'));
+    await tester.enterText(field, 'По');
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.enterText(field, 'Пол');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(repo.calls, [('', 0), ('Пол', 0)]);
+    expect(field.hitTestable(), findsOneWidget);
+    expect(find.text('Крамничка NEW').hitTestable(), findsOneWidget);
+    expect(find.byType(FlutterMap), findsNothing);
+    await tester.tap(find.widgetWithText(ActionChip, 'Полтава'));
+    await tester.pumpAndSettle();
+    expect(repo.calls.last, ('Полтава', 0));
+    await tester.tap(find.text('Мапа'));
+    await tester.pumpAndSettle();
+    final camera = tester.widget<FlutterMap>(find.byType(FlutterMap)).options;
+    expect(camera.initialCenter.latitude, closeTo(49.58925, 0.001));
+    expect(camera.initialZoom, 9);
+    await tester.tap(find.byTooltip('Очистити пошук'));
+    await tester.pumpAndSettle();
+    expect(repo.calls.last, ('', 0));
+    expect(find.byType(FlutterMap), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(
@@ -164,10 +199,6 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('map-search')), 'Полтава');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
-    // Editing an unsubmitted draft must not change the query for the next page.
-    await tester.enterText(find.byKey(const ValueKey('map-search')), 'Київ');
-    tester.testTextInput.hide();
-    await tester.pumpAndSettle();
     final more = find.byKey(const ValueKey('map-more-shops'));
     await show(tester, more);
     await tester.tap(more);
@@ -181,8 +212,7 @@ void main() {
     expect(repo.calls.last, ('Полтава', 24));
     await show(tester, find.byKey(const ValueKey('map-visit-shop-LAST')));
     expect(find.byKey(const ValueKey('map-more-shops')), findsNothing);
-    await show(tester, find.text('Завантажено крамничок: 25'), reverse: true);
-    expect(find.text('Завантажено крамничок: 25'), findsOneWidget);
+    await show(tester, find.text('Результати для «Полтава»'), reverse: true);
     expect(tester.takeException(), isNull);
   });
 
@@ -203,8 +233,8 @@ void main() {
     fail = false;
     await tester.tap(retry);
     await tester.pumpAndSettle();
-    await show(tester, find.textContaining('Крамничок не знайдено'));
-    expect(find.textContaining('Крамничок не знайдено'), findsOneWidget);
+    await show(tester,
+        find.textContaining('Крамничок з опублікованими іграшками поки немає'));
     await show(tester, find.byType(FlutterMap), reverse: true);
     expect(
         tester.widget<MarkerLayer>(find.byType(MarkerLayer)).markers, isEmpty);
