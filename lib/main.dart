@@ -1280,6 +1280,8 @@ class MapScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => FamilyShopsMapScreen(
+    key: ValueKey(db!.auth.currentUser?.id),
+    accountId: db!.auth.currentUser?.id,
     repository: SupabaseFamilyShopsRepository(db!),
     listingBuilder: (item) => ListingCard(item: item, readOnly: readOnly),
     openCityListings: (city) => Navigator.of(context).push(MaterialPageRoute<void>(
