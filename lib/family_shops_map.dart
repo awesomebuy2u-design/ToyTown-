@@ -31,7 +31,6 @@ class FamilyShopsMapScreen extends StatefulWidget {
 
 class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
   final search = TextEditingController();
-  final map = MapController();
   final scroll = ScrollController();
   final focus = FocusNode();
   Timer? searchTimer;
@@ -43,11 +42,11 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
   List<PublicFamilyShop> items = [];
   String activeTerm = '';
   String? error;
-  int generation = 0, offset = 0, tileAttempt = 0;
+  int generation = 0, offset = 0, tileAttempt = 0, mapReset = 0;
   int? selectedCity;
   bool loading = true, loadingMore = false, more = false, failedAppend = false;
   bool listOnly = false;
-  bool tileError = false, tileErrorQueued = false, mapReady = false;
+  bool tileError = false, tileErrorQueued = false;
 
   @override
   void initState() {
@@ -134,16 +133,8 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
     scrollToTop();
     setState(() {
       listOnly = showList ?? term.isNotEmpty;
-      if (listOnly) mapReady = false;
     });
     load();
-    if (mapReady) {
-      if (place == null) {
-        showUkraine();
-      } else {
-        map.move(place.point, 9);
-      }
-    }
   }
 
   void resetSearch() {
@@ -152,8 +143,8 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
     setState(() {
       listOnly = false;
       selectedCity = null;
+      mapReset++;
     });
-    showUkraine();
   }
 
   void switchView(bool showList) {
@@ -164,7 +155,6 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
     scrollToTop();
     setState(() {
       listOnly = showList;
-      if (listOnly) mapReady = false;
     });
   }
 
@@ -176,7 +166,6 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
     focus.dispose();
     scroll.dispose();
     search.dispose();
-    map.dispose();
     super.dispose();
   }
 
@@ -234,19 +223,7 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
     setState(() {
       selectedCity = city.place.id;
       listOnly = true;
-      mapReady = false;
     });
-  }
-
-  void showUkraine() {
-    if (mapReady) {
-      map.fitCamera(
-        CameraFit.bounds(
-          bounds: LatLngBounds(const LatLng(44, 22), const LatLng(52.5, 40.5)),
-          padding: const EdgeInsets.all(12),
-        ),
-      );
-    }
   }
 
   void tilesFailed() {
@@ -388,13 +365,14 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
                   const SizedBox(height: 8),
                   if (!listOnly)
                     SizedBox(
+                      key: const ValueKey('map-canvas'),
                       height: (MediaQuery.sizeOf(context).height * .48)
                           .clamp(280.0, 520.0)
                           .toDouble(),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(20),
                         child: FlutterMap(
-                          mapController: map,
+                          key: ValueKey((centre?.id, mapReset)),
                           options: MapOptions(
                             initialCenter:
                                 centre?.point ?? const LatLng(48.5, 31.2),
@@ -410,7 +388,6 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
                                 : null,
                             minZoom: 4,
                             maxZoom: 12,
-                            onMapReady: () => mapReady = true,
                           ),
                           children: [
                             if (widget.showTiles)
