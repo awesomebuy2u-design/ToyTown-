@@ -73,12 +73,14 @@ class ToyIdeaScreen extends StatefulWidget {
     required this.signIn,
     required this.openListing,
     this.openReview,
+    this.initialFormat = ToyIdeaFormat.gift,
   });
 
   final bool Function() isSignedIn;
   final Future<void> Function() signIn;
   final Future<bool> Function(ToyIdea) openListing;
   final Future<void> Function()? openReview;
+  final ToyIdeaFormat initialFormat;
 
   @override
   State<ToyIdeaScreen> createState() => _ToyIdeaScreenState();
@@ -95,7 +97,7 @@ class _ToyIdeaScreenState extends State<ToyIdeaScreen> {
   final _scroll = ScrollController();
   List<ToyIdea> _ideas = [];
   int? _selected;
-  ToyIdeaFormat _format = ToyIdeaFormat.gift;
+  late ToyIdeaFormat _format = widget.initialFormat;
   ToyIdeaCondition _condition = ToyIdeaCondition.used;
   bool _loading = true;
   bool _busy = false;
@@ -133,7 +135,7 @@ class _ToyIdeaScreenState extends State<ToyIdeaScreen> {
     _price.text = idea?.price?.toString() ?? '';
     _category = idea?.category;
     _condition = idea?.condition ?? ToyIdeaCondition.used;
-    _format = idea?.format ?? ToyIdeaFormat.gift;
+    _format = idea?.format ?? widget.initialFormat;
     _message = null;
     _submitted = false;
   }

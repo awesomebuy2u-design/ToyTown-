@@ -27,6 +27,25 @@ void main() {
     expect(find.textContaining('додайте URL'), findsOneWidget);
   });
 
+  testWidgets('the town fair opens an exchange draft offline', (tester) async {
+    await tester.pumpWidget(const ToyTownApp());
+    await tester.pumpAndSettle();
+    final door = find.byKey(const ValueKey('village-door-toys'));
+    await tester.ensureVisible(door);
+    await tester.pumpAndSettle();
+    await tester.tap(door);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Площа обміну'), findsOneWidget);
+    await tester.tap(find.text('Підготувати свою іграшку'));
+    await tester.pumpAndSettle();
+    final exchange = find.widgetWithText(ChoiceChip, 'Обміняти');
+    await tester.scrollUntilVisible(exchange, 150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(tester.widget<ChoiceChip>(exchange).selected, isTrue);
+  });
+
   testWidgets('village connects catalog, shop, pet and game and resets page scroll', (tester) async {
     var catalogVisits = 0, shopVisits = 0;
     await tester.pumpWidget(MaterialApp(home: ToyTownWorld(
