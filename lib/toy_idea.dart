@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'listing.dart';
+
 enum ToyIdeaFormat {
   gift('Подарувати'),
   exchange('Обміняти'),
@@ -28,12 +30,16 @@ class ToyIdea {
     this.format, {
     this.description = '',
     this.condition = ToyIdeaCondition.used,
+    this.category,
+    this.price,
   });
 
   final String title;
   final ToyIdeaFormat format;
   final String description;
   final ToyIdeaCondition condition;
+  final String? category;
+  final int? price;
 
   factory ToyIdea.fromMap(Map<String, dynamic> data) => ToyIdea(
     data['title'] as String,
@@ -42,13 +48,21 @@ class ToyIdea {
     condition: data['condition'] == 'new'
         ? ToyIdeaCondition.newToy
         : ToyIdeaCondition.used,
+    category: toyCategories.contains(data['category'])
+        ? data['category'] as String
+        : null,
+    price: data['format'] == 'sale' && data['price'] is int
+        ? parseToySalePrice(data['price'].toString())
+        : null,
   );
 
-  Map<String, String> toMap() => {
+  Map<String, Object> toMap() => {
     'title': title,
     'format': format.name,
     'description': description,
     'condition': condition.listingValue,
+    if (category != null) 'category': category!,
+    if (format == ToyIdeaFormat.sale && price != null) 'price': price!,
   };
 }
 
@@ -73,6 +87,8 @@ class _ToyIdeaScreenState extends State<ToyIdeaScreen> {
   final _storage = SharedPreferencesAsync();
   final _title = TextEditingController();
   final _description = TextEditingController();
+  final _price = TextEditingController();
+  String? _category;
   final _form = GlobalKey<FormState>();
   final _scroll = ScrollController();
   List<ToyIdea> _ideas = [];
@@ -111,6 +127,8 @@ class _ToyIdeaScreenState extends State<ToyIdeaScreen> {
     final idea = selection == null ? null : _ideas[selection];
     _title.text = idea?.title ?? '';
     _description.text = idea?.description ?? '';
+    _price.text = idea?.price?.toString() ?? '';
+    _category = idea?.category;
     _condition = idea?.condition ?? ToyIdeaCondition.used;
     _format = idea?.format ?? ToyIdeaFormat.gift;
     _message = null;
@@ -122,12 +140,29 @@ class _ToyIdeaScreenState extends State<ToyIdeaScreen> {
   );
 
   Future<void> _save({bool continueToListing = false}) async {
-    if (_busy || !_form.currentState!.validate()) return;
+    if (_busy) return;
+    final valid = _form.currentState!.validate();
+    final amount = _format == ToyIdeaFormat.sale
+        ? parseToySalePrice(_price.text)
+        : null;
+    if (_title.text.trim().length < 2) {
+      setState(() => _message = 'Вкажи назву іграшки.');
+      return;
+    }
+    if (_format == ToyIdeaFormat.sale &&
+        _price.text.trim().isNotEmpty &&
+        amount == null) {
+      setState(() => _message = 'Вкажи ціну в цілих гривнях.');
+      return;
+    }
+    if (!valid) return;
     final idea = ToyIdea(
       _title.text.trim(),
       _format,
       description: _description.text.trim(),
       condition: _condition,
+      category: _category,
+      price: amount,
     );
     final index = _selected ?? _ideas.length;
     final updated = [..._ideas];
@@ -206,6 +241,7 @@ class _ToyIdeaScreenState extends State<ToyIdeaScreen> {
   void dispose() {
     _title.dispose();
     _description.dispose();
+    _price.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -254,6 +290,20 @@ class _ToyIdeaScreenState extends State<ToyIdeaScreen> {
                     border: OutlineInputBorder(),
                   ),
                 ),
+                DropdownButtonFormField<String>(
+                  key: ValueKey(('toy-idea-category', _selected)),
+                  initialValue: _category,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Категорія'),
+                  items: [
+                    for (final category in toyCategories)
+                      DropdownMenuItem(value: category, child: Text(category)),
+                  ],
+                  onChanged: _busy
+                      ? null
+                      : (value) => setState(() => _category = value),
+                ),
+                const SizedBox(height: 8),
                 const Text('Стан іграшки'),
                 Wrap(
                   spacing: 8,
@@ -283,6 +333,23 @@ class _ToyIdeaScreenState extends State<ToyIdeaScreen> {
                       ),
                   ],
                 ),
+                if (_format == ToyIdeaFormat.sale)
+                  TextFormField(
+                    key: const ValueKey('toy-idea-price'),
+                    controller: _price,
+                    enabled: !_busy,
+                    maxLength: 10,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Ціна продажу, грн',
+                    ),
+                    validator: (value) =>
+                        value != null &&
+                            value.trim().isNotEmpty &&
+                            parseToySalePrice(value) == null
+                        ? 'Вкажи ціну в цілих гривнях.'
+                        : null,
+                  ),
                 const SizedBox(height: 16),
                 FilledButton.icon(
                   onPressed: _busy ? null : _save,

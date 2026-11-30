@@ -101,7 +101,17 @@ void main() {
         isTrue,
       );
       await tester.enterText(description, 'Усі деталі в коробці');
+      await tapVisible(find.byType(DropdownButtonFormField<String>));
+      await tester.tap(find.text('Машинки').last);
+      await tester.pumpAndSettle();
       await tapVisible(find.widgetWithText(ChoiceChip, 'Нова'));
+      final localPrice = find.byKey(const ValueKey('toy-idea-price'));
+      await tester.scrollUntilVisible(
+        localPrice,
+        140,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.enterText(localPrice, '250');
       await tapVisible(find.text('Увійти разом із дорослим'));
       await tester.pumpAndSettle();
       await tapVisible(find.text('До оголошення'));
@@ -113,16 +123,18 @@ void main() {
         find.byType(AddListingScreen),
       );
       expect(form.initialIdea!.condition.listingValue, 'new');
+      expect(form.initialIdea!.category, 'Машинки');
       await tester.scrollUntilVisible(
         find.text('Ціна, грн'),
         220,
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Ціна, грн'), findsOneWidget);
+      expect(find.text('250'), findsOneWidget);
 
       await tester.pageBack();
       await tester.pumpAndSettle();
-      await tester.drag(find.byType(ListView).first, const Offset(0, 450));
+      await tester.drag(find.byType(ListView).first, const Offset(0, 600));
       await tester.pumpAndSettle();
       expect(
         tester.widget<TextFormField>(title).controller!.text,
