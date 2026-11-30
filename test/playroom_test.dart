@@ -60,4 +60,57 @@ void main() {
     expect(tester.getCenter(lamp), original);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('play mode reacts and remembers the room objects offline',
+      (tester) async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    await tester.binding.setSurfaceSize(const Size(360, 700));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const screen = MaterialApp(home: PlayroomScreen(pet: Icon(Icons.pets)));
+    await tester.pumpWidget(screen);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Грати'));
+    await tester.pumpAndSettle();
+
+    final lamp = find.byKey(const ValueKey('playroom-lamp'));
+    final plant = find.byKey(const ValueKey('playroom-plant'));
+    final chest = find.byKey(const ValueKey('playroom-chest'));
+    final pet = find.byKey(const ValueKey('playroom-pet'));
+    final originalPet = tester.getCenter(pet);
+    await tester.tap(pet);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(tester.getCenter(pet).dy, lessThan(originalPet.dy));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(pet), originalPet);
+
+    await tester.tap(lamp);
+    await tester.pumpAndSettle();
+    expect(find.text('Лампа світиться'), findsOneWidget);
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(plant);
+      await tester.pump();
+    }
+    expect(find.text('Вазон розквітнув!'), findsOneWidget);
+    await tester.tap(chest);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Потяг'));
+    await tester.pumpAndSettle();
+    final carpetToy = find.byKey(const ValueKey('playroom-carpet-toy'));
+    expect(carpetToy, findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(screen);
+    await tester.pumpAndSettle();
+    expect(carpetToy, findsOneWidget);
+    expect(find.byIcon(Icons.lightbulb_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.local_florist_rounded), findsOneWidget);
+    await tester.tap(find.byTooltip('Початкове оформлення'));
+    await tester.pumpAndSettle();
+    expect(carpetToy, findsNothing);
+    expect(find.byIcon(Icons.lightbulb_rounded), findsNothing);
+    expect(find.byIcon(Icons.local_florist_rounded), findsNothing);
+  });
 }

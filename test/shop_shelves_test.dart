@@ -291,7 +291,7 @@ void main() {
       expect(find.byType(ShelfCabinet), findsOneWidget);
       await tester.tap(find.byTooltip('Про ToyTown'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('1.0.43'), findsOneWidget);
+      expect(find.textContaining('1.0.44'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
