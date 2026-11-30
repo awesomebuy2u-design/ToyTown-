@@ -8,6 +8,7 @@ import 'town_village.dart';
 import 'shop_shelves.dart';
 import 'listing.dart';
 import 'app_version.dart';
+import 'playroom.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:flutter/material.dart';
@@ -585,6 +586,16 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
               TextButton(onPressed: loadProgress, child: const Text('Повторити')),
             ...(tab == 0 ? [
             Text('Містечко іграшок', style: Theme.of(context).textTheme.headlineMedium),
+            FilledButton.tonalIcon(
+              key: const ValueKey('world-open-playroom'),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => PlayroomScreen(pet: PetPortrait(
+                  kind: petKind, hat: petHat, bow: petBow, outfit: petOutfit,
+                )),
+              )),
+              icon: const Icon(Icons.weekend_rounded),
+              label: const Text('Ігрова кімната'),
+            ),
             if (widget.openWorkshop != null) ...[
               const SizedBox(height: 8),
               FilledButton.tonalIcon(
