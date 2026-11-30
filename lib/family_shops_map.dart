@@ -11,12 +11,14 @@ class FamilyShopsMapScreen extends StatefulWidget {
     super.key,
     required this.repository,
     required this.listingBuilder,
+    this.openCityListings,
     this.loadSettlements = SettlementIndex.load,
     this.showTiles = true,
   });
 
   final FamilyShopsRepository repository;
   final Widget Function(Listing) listingBuilder;
+  final void Function(String city)? openCityListings;
   final Future<SettlementIndex> Function() loadSettlements;
   final bool showTiles;
 
@@ -227,7 +229,10 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
             (name) => normalizeSettlement(name) != term,
           )
         : const <String>[];
-    final centre = selected?.place ?? index?.resolve(activeTerm);
+    final queryPlace = index?.resolve(activeTerm);
+    final centre = selected?.place ?? queryPlace;
+    final cityLabel =
+        selected?.label ?? (queryPlace == null ? null : activeTerm);
     final visible = selected?.shops.values.toList() ?? items;
     final located = {for (final city in cities) ...city.shops.keys};
     return SafeArea(
@@ -294,6 +299,18 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
                       onSelectionChanged: (value) => switchView(value.single),
                     ),
                   ),
+                  if (cityLabel != null && widget.openCityListings != null)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: FilledButton.tonalIcon(
+                        onPressed: () {
+                          focus.unfocus();
+                          widget.openCityListings!(cityLabel);
+                        },
+                        icon: const Icon(Icons.toys_outlined),
+                        label: Text('Іграшки · $cityLabel'),
+                      ),
+                    ),
                   const SizedBox(height: 8),
                   if (!listOnly)
                     SizedBox(

@@ -236,8 +236,15 @@ Future<List<Listing>> fetchListings(BuildContext context, {bool mine = false}) a
 }
 
 class CatalogScreen extends StatefulWidget {
-  const CatalogScreen({super.key, this.readOnly = false});
+  const CatalogScreen({
+    super.key,
+    this.readOnly = false,
+    this.city,
+    this.loadListings,
+  });
   final bool readOnly;
+  final String? city;
+  final Future<List<Listing>> Function()? loadListings;
   @override
   State<CatalogScreen> createState() => _CatalogScreenState();
 }
@@ -251,10 +258,20 @@ class _CatalogScreenState extends State<CatalogScreen> {
   @override
   void initState() {
     super.initState();
-    future = fetchListings(context);
+    future = load();
   }
 
-  Future<void> refresh() async => setState(() { future = fetchListings(context); });
+  Future<List<Listing>> load() => widget.loadListings?.call() ?? fetchListings(context);
+
+  Future<void> refresh() async {
+    final updated = load();
+    setState(() => future = updated);
+    try {
+      await updated;
+    } catch (_) {
+      // FutureBuilder displays the error.
+    }
+  }
 
   @override
   void dispose() {
@@ -269,33 +286,68 @@ class _CatalogScreenState extends State<CatalogScreen> {
       if (snap.hasError) return Center(child: Text('Помилка завантаження: ${snap.error}'));
       if (!snap.hasData) return const Center(child: CircularProgressIndicator());
       final term = search.text.trim().toLowerCase();
+      final city = widget.city;
+      final cityFilter = city == null ? null : normalizeSettlement(city);
       final items = snap.data!.where((item) {
         final matchesText = term.isEmpty ||
           item.title.toLowerCase().contains(term) ||
           item.description.toLowerCase().contains(term) ||
-          item.city.toLowerCase().contains(term);
+          (cityFilter == null && item.city.toLowerCase().contains(term));
+        final matchesCity = cityFilter == null || normalizeSettlement(item.city) == cityFilter;
         final matchesCategory = category == 'Усі категорії' || item.category == category;
         final matchesDeal = deal == 'Усі формати' ||
           (deal == 'Дарування' && item.dealType == 'gift') ||
           (deal == 'Обмін' && item.dealType == 'exchange') ||
           (deal == 'Продаж' && item.dealType == 'sale');
-        return matchesText && matchesCategory && matchesDeal;
+        return matchesCity && matchesText && matchesCategory && matchesDeal;
       }).toList();
       return Column(children: [
         Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 8), child: Column(children: [
-          Align(alignment: Alignment.centerRight, child: TextButton.icon(
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => FamilyShopsScreen(
-              repository: SupabaseFamilyShopsRepository(db!), listingBuilder: (item) => ListingCard(item: item, readOnly: widget.readOnly)))),
-            icon: const Icon(Icons.holiday_village_rounded), label: const Text('Крамнички родин'))),
-          if (!widget.readOnly) Align(alignment: Alignment.centerRight, child: TextButton.icon(
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PartnerOffersScreen(client: apiFor(context)))),
-            icon: const Icon(Icons.shopping_bag_outlined), label: const Text('Партнерські магазини'))),
-          if (!widget.readOnly) Align(alignment: Alignment.centerRight, child: TextButton.icon(
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SavedListingsScreen())),
-            icon: const Icon(Icons.bookmark_outline), label: const Text('Збережені оголошення'))),
+          if (city == null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Wrap(spacing: 4, children: [
+                TextButton.icon(
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => Scaffold(
+                      appBar: AppBar(title: const Text('Мапа України')),
+                      body: MapScreen(readOnly: widget.readOnly),
+                    ),
+                  )),
+                  icon: const Icon(Icons.map_outlined),
+                  label: const Text('Мапа'),
+                ),
+                TextButton.icon(
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => FamilyShopsScreen(
+                      repository: SupabaseFamilyShopsRepository(db!),
+                      listingBuilder: (item) => ListingCard(item: item, readOnly: widget.readOnly),
+                    ),
+                  )),
+                  icon: const Icon(Icons.holiday_village_rounded),
+                  label: const Text('Крамнички родин'),
+                ),
+                if (!widget.readOnly) ...[
+                  TextButton.icon(
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => PartnerOffersScreen(client: apiFor(context)),
+                    )),
+                    icon: const Icon(Icons.shopping_bag_outlined),
+                    label: const Text('Партнерські магазини'),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => const SavedListingsScreen(),
+                    )),
+                    icon: const Icon(Icons.bookmark_outline),
+                    label: const Text('Збережені оголошення'),
+                  ),
+                ],
+              ]),
+            ),
           TextField(controller: search, onChanged: (_) => setState(() {}),
             decoration: InputDecoration(prefixIcon: const Icon(Icons.search),
-              hintText: 'Пошук іграшок або міста', border: const OutlineInputBorder(),
+              hintText: city == null ? 'Пошук іграшок або міста' : 'Пошук іграшок', border: const OutlineInputBorder(),
               suffixIcon: search.text.isEmpty ? null : IconButton(
                 icon: const Icon(Icons.clear), onPressed: () { search.clear(); setState(() {}); })),),
           const SizedBox(height: 8),
@@ -312,7 +364,16 @@ class _CatalogScreenState extends State<CatalogScreen> {
           ]),
         ])),
         Expanded(child: RefreshIndicator(onRefresh: refresh, child: items.isEmpty
-          ? ListView(children: const [SizedBox(height: 70), EmptyState(icon: Icons.search_off, title: 'Нічого не знайдено', subtitle: 'Змініть пошуковий запит або фільтри.')])
+          ? ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
+              const SizedBox(height: 70),
+              EmptyState(
+                icon: Icons.search_off,
+                title: 'Нічого не знайдено',
+                subtitle: city != null && term.isEmpty && category == 'Усі категорії' && deal == 'Усі формати'
+                    ? 'Для цього міста поки немає опублікованих оголошень.'
+                    : 'Змініть пошуковий запит або фільтри.',
+              ),
+            ])
           : ListView.separated(padding: const EdgeInsets.fromLTRB(12, 4, 12, 12), itemCount: items.length,
               separatorBuilder: (_, __) => const SizedBox(height: 4),
               itemBuilder: (_, i) => ListingCard(key: ValueKey(items[i].id), item: items[i], readOnly: widget.readOnly, onChanged: refresh)))),
@@ -1214,11 +1275,19 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
 }
 
 class MapScreen extends StatelessWidget {
-  const MapScreen({super.key});
+  const MapScreen({super.key, this.readOnly = false});
+  final bool readOnly;
+
   @override
   Widget build(BuildContext context) => FamilyShopsMapScreen(
     repository: SupabaseFamilyShopsRepository(db!),
-    listingBuilder: (item) => ListingCard(item: item),
+    listingBuilder: (item) => ListingCard(item: item, readOnly: readOnly),
+    openCityListings: (city) => Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => Scaffold(
+        appBar: AppBar(title: Text('Іграшки · $city')),
+        body: CatalogScreen(readOnly: readOnly, city: city),
+      ),
+    )),
   );
 }
 
