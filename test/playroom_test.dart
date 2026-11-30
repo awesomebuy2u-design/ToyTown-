@@ -13,10 +13,14 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(360, 700));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(MaterialApp(
+        builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: true),
+              child: child!,
+            ),
         home: ToyTownWorld(
-      openListings: () {},
-      openParent: () {},
-    )));
+          openListings: () {},
+          openParent: () {},
+        )));
     await tester.pumpAndSettle();
 
     final room = find.byKey(const ValueKey('world-open-playroom'));
