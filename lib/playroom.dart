@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -27,6 +28,17 @@ enum _Walls {
   final Color colour;
 }
 
+enum _RoomToy {
+  ball('М’яч', Icons.sports_basketball_rounded, Color(0xFFFFA451)),
+  train('Потяг', Icons.train_rounded, Color(0xFF8AC8FF)),
+  blocks('Кубики', Icons.widgets_rounded, Color(0xFFD5B2FA));
+
+  const _RoomToy(this.label, this.icon, this.colour);
+  final String label;
+  final IconData icon;
+  final Color colour;
+}
+
 class PlayroomScreen extends StatefulWidget {
   const PlayroomScreen({super.key, required this.pet});
   final Widget pet;
@@ -41,11 +53,18 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
   final storage = SharedPreferencesAsync();
   final positions = {for (final piece in _Piece.values) piece: piece.start};
   final stage = GlobalKey();
-  static Future<void> writes = Future.value();
+  static Future<void>? pendingWrite;
   _Walls walls = _Walls.mint;
   _Piece? selected;
   bool ready = false;
   bool saveFailed = false;
+  bool playing = false;
+  bool lampOn = false;
+  bool chestOpen = false;
+  int watering = 0;
+  int petHops = 0;
+  _RoomToy? toy;
+  String? playMessage;
 
   @override
   void initState() {
@@ -61,7 +80,7 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
 
   Future<void> restore() async {
     try {
-      await writes;
+      await pendingWrite;
       final raw = await storage.getString(storageKey);
       if (raw != null) {
         final data = jsonDecode(raw);
@@ -70,6 +89,12 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
             (wall) => wall.name == data['walls'],
             orElse: () => _Walls.mint,
           );
+          lampOn = data['lampOn'] == true;
+          final savedWatering = data['watering'];
+          if (savedWatering is int) watering = savedWatering.clamp(0, 3);
+          for (final item in _RoomToy.values) {
+            if (item.name == data['toy']) toy = item;
+          }
           for (final piece in _Piece.values) {
             final saved = data[piece.name];
             if (saved is List &&
@@ -93,17 +118,26 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
   void save() {
     final snapshot = jsonEncode({
       'walls': walls.name,
+      'lampOn': lampOn,
+      'watering': watering,
+      'toy': toy?.name,
       for (final entry in positions.entries)
         entry.key.name: [entry.value.dx, entry.value.dy],
     });
-    writes = writes.then((_) async {
+    final previous = pendingWrite;
+    late final Future<void> write;
+    write = Future<void>.microtask(() async {
       try {
+        await previous;
         await storage.setString(storageKey, snapshot);
         if (mounted && saveFailed) setState(() => saveFailed = false);
       } catch (_) {
         if (mounted) setState(() => saveFailed = true);
+      } finally {
+        if (identical(pendingWrite, write)) pendingWrite = null;
       }
     });
+    pendingWrite = write;
   }
 
   void place(_Piece piece, Offset position) {
@@ -125,11 +159,112 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
     setState(() {
       walls = _Walls.mint;
       selected = null;
+      lampOn = false;
+      chestOpen = false;
+      watering = 0;
+      petHops = 0;
+      toy = null;
+      playMessage = null;
       for (final piece in _Piece.values) {
         positions[piece] = piece.start;
       }
     });
     save();
+  }
+
+  void playWith(_Piece piece) {
+    switch (piece) {
+      case _Piece.pet:
+        setState(() {
+          petHops++;
+          playMessage = 'Улюбленець радіє!';
+        });
+      case _Piece.lamp:
+        setState(() {
+          lampOn = !lampOn;
+          playMessage = lampOn ? 'Лампа світиться' : 'Лампа вимкнена';
+        });
+        save();
+      case _Piece.plant:
+        setState(() {
+          if (watering < 3) watering++;
+          playMessage = watering == 3
+              ? 'Вазон розквітнув!'
+              : 'Вазон полито · $watering із 3';
+        });
+        save();
+      case _Piece.chest:
+        setState(() {
+          chestOpen = !chestOpen;
+          playMessage =
+              chestOpen ? 'Обери іграшку зі скрині' : 'Скриню закрито';
+        });
+    }
+  }
+
+  IconData pieceIcon(_Piece piece) => switch (piece) {
+        _Piece.lamp when lampOn => Icons.lightbulb_rounded,
+        _Piece.plant when watering == 3 => Icons.local_florist_rounded,
+        _Piece.chest when chestOpen => Icons.toys_rounded,
+        _ => piece.icon,
+      };
+
+  String pieceLabel(_Piece piece) => !playing
+      ? piece.label
+      : switch (piece) {
+          _Piece.pet => 'Погладити улюбленця',
+          _Piece.lamp => lampOn ? 'Вимкнути лампу' : 'Увімкнути лампу',
+          _Piece.plant => 'Полити вазон',
+          _Piece.chest => chestOpen ? 'Закрити скриню' : 'Відкрити скриню',
+        };
+
+  Widget roomItem(_Piece piece) {
+    final focused = selected == piece;
+    final tile = Semantics(
+      label: pieceLabel(piece),
+      selected: focused,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          key: ValueKey('playroom-${piece.name}'),
+          borderRadius: BorderRadius.circular(17),
+          onTap: () {
+            if (playing) {
+              playWith(piece);
+            } else {
+              setState(() => selected = piece);
+            }
+          },
+          child: pieceView(piece, marked: focused),
+        ),
+      ),
+    );
+    if (playing) {
+      if (piece != _Piece.pet ||
+          petHops == 0 ||
+          MediaQuery.disableAnimationsOf(context)) return tile;
+      return TweenAnimationBuilder<double>(
+        key: ValueKey(petHops),
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 420),
+        builder: (_, progress, child) => Transform.translate(
+          offset: Offset(0, -12 * math.sin(progress * math.pi)),
+          child: child,
+        ),
+        child: tile,
+      );
+    }
+    return Draggable<_Piece>(
+      data: piece,
+      maxSimultaneousDrags: 1,
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      feedback: Transform.translate(
+        offset: const Offset(-pieceSize / 2, -pieceSize / 2),
+        child: pieceView(piece, marked: true),
+      ),
+      childWhenDragging: Opacity(opacity: .3, child: pieceView(piece)),
+      child: tile,
+    );
   }
 
   Widget pieceView(_Piece piece, {bool marked = false}) => Container(
@@ -148,65 +283,77 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
         alignment: Alignment.center,
         child: piece == _Piece.pet
             ? Padding(padding: const EdgeInsets.all(3), child: widget.pet)
-            : Icon(piece.icon, size: 31, color: const Color(0xFF44365C)),
+            : Icon(pieceIcon(piece), size: 31, color: const Color(0xFF44365C)),
       );
 
-  Widget room() => AspectRatio(
-        aspectRatio: 1.19,
-        child: LayoutBuilder(builder: (context, constraints) {
-          final size = constraints.biggest;
-          return ClipRRect(
-            borderRadius: BorderRadius.circular(24),
-            child: DragTarget<_Piece>(
-              key: stage,
-              onAcceptWithDetails: (details) =>
-                  placeAt(details.data, details.offset),
-              builder: (context, _, __) => Stack(
-                fit: StackFit.expand,
-                children: [
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTapUp: (details) {
-                      final piece = selected;
-                      if (piece != null) placeAt(piece, details.globalPosition);
-                    },
-                    child: CustomPaint(painter: _RoomPainter(walls.colour)),
-                  ),
-                  for (final piece in _Piece.values)
-                    Positioned(
-                      left: positions[piece]!.dx * size.width - pieceSize / 2,
-                      top: positions[piece]!.dy * size.height - pieceSize / 2,
-                      child: Draggable<_Piece>(
-                        data: piece,
-                        maxSimultaneousDrags: 1,
-                        dragAnchorStrategy: pointerDragAnchorStrategy,
-                        feedback: Transform.translate(
-                          offset: const Offset(-pieceSize / 2, -pieceSize / 2),
-                          child: pieceView(piece, marked: true),
-                        ),
-                        childWhenDragging:
-                            Opacity(opacity: .3, child: pieceView(piece)),
-                        child: Semantics(
-                          label: piece.label,
-                          selected: selected == piece,
-                          child: Material(
-                            type: MaterialType.transparency,
-                            child: InkWell(
-                              key: ValueKey('playroom-${piece.name}'),
-                              borderRadius: BorderRadius.circular(17),
-                              onTap: () => setState(() => selected = piece),
-                              child:
-                                  pieceView(piece, marked: selected == piece),
+  Widget room() => Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: AspectRatio(
+            aspectRatio: 1.19,
+            child: LayoutBuilder(builder: (context, constraints) {
+              final size = constraints.biggest;
+              return ClipRRect(
+                borderRadius: BorderRadius.circular(24),
+                child: DragTarget<_Piece>(
+                  key: stage,
+                  onAcceptWithDetails: (details) =>
+                      placeAt(details.data, details.offset),
+                  builder: (context, _, __) => Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapUp: (details) {
+                          final piece = selected;
+                          if (piece != null)
+                            placeAt(piece, details.globalPosition);
+                        },
+                        child: CustomPaint(painter: _RoomPainter(walls.colour)),
+                      ),
+                      if (lampOn)
+                        Positioned(
+                          left: positions[_Piece.lamp]!.dx * size.width - 80,
+                          top: positions[_Piece.lamp]!.dy * size.height - 80,
+                          child: IgnorePointer(
+                            child: Container(
+                              width: 160,
+                              height: 160,
+                              decoration: const BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: RadialGradient(colors: [
+                                  Color(0xD9FFF4A3),
+                                  Color(0x00FFF4A3),
+                                ]),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          );
-        }),
+                      if (toy case final item?)
+                        Positioned(
+                          key: const ValueKey('playroom-carpet-toy'),
+                          left: size.width * .34 - 15,
+                          top: size.height * .77 - 15,
+                          child: IgnorePointer(
+                            child:
+                                Icon(item.icon, size: 30, color: item.colour),
+                          ),
+                        ),
+                      for (final piece in _Piece.values)
+                        Positioned(
+                          left:
+                              positions[piece]!.dx * size.width - pieceSize / 2,
+                          top: positions[piece]!.dy * size.height -
+                              pieceSize / 2,
+                          child: roomItem(piece),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            }),
+          ),
+        ),
       );
 
   @override
@@ -228,48 +375,95 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
               : ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: SegmentedButton<bool>(
+                        segments: const [
+                          ButtonSegment(
+                              value: false, label: Text('Облаштувати')),
+                          ButtonSegment(value: true, label: Text('Грати')),
+                        ],
+                        selected: {playing},
+                        onSelectionChanged: (value) => setState(() {
+                          playing = value.single;
+                          selected = null;
+                          petHops = 0;
+                        }),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
                     room(),
                     const SizedBox(height: 12),
-                    Text(selected == null
-                        ? 'Перетягни предмет або торкнися його, а тоді місця в кімнаті.'
-                        : '${selected!.label} · обери місце в кімнаті.'),
-                    if (selected case final piece?)
+                    if (playing) ...[
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                            playMessage ?? 'Торкнися предметів у кімнаті.'),
+                      ),
+                      if (chestOpen)
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            for (final item in _RoomToy.values)
+                              ChoiceChip(
+                                avatar: Icon(item.icon),
+                                label: Text(item.label),
+                                selected: item == toy,
+                                onSelected: (chosen) {
+                                  setState(() {
+                                    toy = chosen ? item : null;
+                                    playMessage = chosen
+                                        ? '${item.label} тепер на килимку'
+                                        : 'Іграшку повернуто у скриню';
+                                  });
+                                  save();
+                                },
+                              ),
+                          ],
+                        ),
+                    ] else ...[
+                      Text(selected == null
+                          ? 'Перетягни предмет або торкнися його, а тоді місця в кімнаті.'
+                          : '${selected!.label} · обери місце в кімнаті.'),
+                      if (selected case final piece?)
+                        Wrap(
+                          spacing: 6,
+                          children: [
+                            TextButton(
+                                onPressed: () =>
+                                    place(piece, const Offset(.2, .73)),
+                                child: const Text('Ліворуч')),
+                            TextButton(
+                                onPressed: () =>
+                                    place(piece, const Offset(.5, .73)),
+                                child: const Text('По центру')),
+                            TextButton(
+                                onPressed: () =>
+                                    place(piece, const Offset(.8, .73)),
+                                child: const Text('Праворуч')),
+                          ],
+                        ),
+                      const SizedBox(height: 18),
+                      Text('Колір стін',
+                          style: Theme.of(context).textTheme.titleMedium),
+                      const SizedBox(height: 4),
                       Wrap(
-                        spacing: 6,
+                        spacing: 8,
                         children: [
-                          TextButton(
-                              onPressed: () =>
-                                  place(piece, const Offset(.2, .73)),
-                              child: const Text('Ліворуч')),
-                          TextButton(
-                              onPressed: () =>
-                                  place(piece, const Offset(.5, .73)),
-                              child: const Text('По центру')),
-                          TextButton(
-                              onPressed: () =>
-                                  place(piece, const Offset(.8, .73)),
-                              child: const Text('Праворуч')),
+                          for (final wall in _Walls.values)
+                            ChoiceChip(
+                              avatar:
+                                  CircleAvatar(backgroundColor: wall.colour),
+                              label: Text(wall.label),
+                              selected: walls == wall,
+                              onSelected: (_) {
+                                setState(() => walls = wall);
+                                save();
+                              },
+                            ),
                         ],
                       ),
-                    const SizedBox(height: 18),
-                    Text('Колір стін',
-                        style: Theme.of(context).textTheme.titleMedium),
-                    const SizedBox(height: 4),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        for (final wall in _Walls.values)
-                          ChoiceChip(
-                            avatar: CircleAvatar(backgroundColor: wall.colour),
-                            label: Text(wall.label),
-                            selected: walls == wall,
-                            onSelected: (_) {
-                              setState(() => walls = wall);
-                              save();
-                            },
-                          ),
-                      ],
-                    ),
+                    ],
                     if (saveFailed)
                       TextButton(
                           onPressed: save,
