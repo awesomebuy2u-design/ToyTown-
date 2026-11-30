@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:toytown/main.dart';
+import 'package:toytown/listing.dart';
 import 'package:toytown/toytown_world.dart';
 import 'package:toytown/world_art.dart';
 
@@ -25,6 +26,39 @@ void main() {
     await tester.tap(find.text('Кабінет батьків'));
     await tester.pumpAndSettle();
     expect(find.textContaining('додайте URL'), findsOneWidget);
+  });
+
+  testWidgets('town opens the fair with the exchange filter selected', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) {
+      return ToyTownWorld(
+        openListings: () {},
+        openParent: () {},
+        openExchanges: () => Navigator.of(context).push<void>(
+          MaterialPageRoute(builder: (_) => Scaffold(
+            body: CatalogScreen(
+              readOnly: true,
+              startWithExchange: true,
+              loadListings: () async => [
+                Listing.fromMap({'id': 'exchange', 'title': 'Потяг', 'deal_type': 'exchange'}),
+                Listing.fromMap({'id': 'sale', 'title': 'Лялька', 'deal_type': 'sale'}),
+              ],
+            ),
+          )),
+        ),
+      );
+    })));
+    await tester.pumpAndSettle();
+    final exchange = find.byKey(const ValueKey('world-open-exchanges'));
+    await tester.scrollUntilVisible(exchange, 200, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(exchange);
+    await tester.pumpAndSettle();
+    await tester.tap(exchange);
+    await tester.pumpAndSettle();
+    expect(find.text('Потяг'), findsOneWidget);
+    expect(find.text('Лялька'), findsNothing);
+    await tester.tap(find.text('Скинути'));
+    await tester.pumpAndSettle();
+    expect(find.text('Лялька'), findsOneWidget);
   });
 
   testWidgets('village connects catalog, shop, pet and game and resets page scroll', (tester) async {
