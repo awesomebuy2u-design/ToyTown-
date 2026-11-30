@@ -39,7 +39,7 @@ void main() {
           MaterialPageRoute(builder: (_) => Scaffold(
             body: CatalogScreen(
               readOnly: true,
-              startWithExchange: true,
+              exchangeFirst: true,
               loadListings: () async => [
                 Listing.fromMap({'id': 'exchange', 'title': 'Потяг', 'deal_type': 'exchange'}),
                 Listing.fromMap({'id': 'sale', 'title': 'Лялька', 'deal_type': 'sale'}),
