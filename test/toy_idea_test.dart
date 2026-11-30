@@ -101,7 +101,7 @@ void main() {
         isTrue,
       );
       await tester.enterText(description, 'Усі деталі в коробці');
-      await tapVisible(find.byKey(const ValueKey(('toy-idea-category', 0))));
+      await tapVisible(find.byType(DropdownButtonFormField<String>));
       await tester.tap(find.text('Машинки').last);
       await tester.pumpAndSettle();
       await tapVisible(find.widgetWithText(ChoiceChip, 'Нова'));
