@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'family_shops.dart';
 import 'listing.dart';
 import 'settlements.dart';
@@ -12,6 +13,7 @@ class FamilyShopsMapScreen extends StatefulWidget {
     required this.repository,
     required this.listingBuilder,
     this.openCityListings,
+    this.accountId,
     this.loadSettlements = SettlementIndex.load,
     this.showTiles = true,
   });
@@ -19,6 +21,7 @@ class FamilyShopsMapScreen extends StatefulWidget {
   final FamilyShopsRepository repository;
   final Widget Function(Listing) listingBuilder;
   final void Function(String city)? openCityListings;
+  final String? accountId;
   final Future<SettlementIndex> Function() loadSettlements;
   final bool showTiles;
 
@@ -32,6 +35,10 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
   final scroll = ScrollController();
   final focus = FocusNode();
   Timer? searchTimer;
+  final preferences = SharedPreferencesAsync();
+  late Future<void> recentChanges;
+  List<String> recentCities = const [];
+  String get recentKey => 'map_recent_cities_${widget.accountId ?? ''}';
   SettlementIndex? index;
   List<PublicFamilyShop> items = [];
   String activeTerm = '';
@@ -46,8 +53,49 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
   void initState() {
     super.initState();
     focus.addListener(updateSuggestions);
+    recentChanges = restoreRecentCities();
     loadIndex();
     load();
+  }
+
+  Future<void> restoreRecentCities() async {
+    try {
+      recentCities = await preferences.getStringList(recentKey) ?? const [];
+      if (mounted) setState(() {});
+    } catch (_) {
+      // Searching remains available if device preferences cannot be read.
+    }
+  }
+
+  void updateRecentCities(String? city) {
+    final key = recentKey;
+    recentChanges = recentChanges.then((_) async {
+      final updated = city == null
+          ? <String>[]
+          : [
+              city,
+              for (final previous in recentCities)
+                if (normalizeSettlement(previous) != normalizeSettlement(city))
+                  previous,
+            ].take(3).toList();
+      recentCities = updated;
+      if (mounted) setState(() {});
+      try {
+        if (updated.isEmpty) {
+          await preferences.remove(key);
+        } else {
+          await preferences.setStringList(key, updated);
+        }
+      } catch (_) {
+        // Keep the current session usable even if the history cannot be saved.
+      }
+    });
+  }
+
+  void searchForCity(String name) {
+    search.text = name;
+    updateRecentCities(name);
+    applySearch(dismissKeyboard: true, rememberCity: false);
   }
 
   Future<void> loadIndex() async {
@@ -72,11 +120,16 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
     searchTimer = Timer(const Duration(milliseconds: 350), applySearch);
   }
 
-  void applySearch({bool dismissKeyboard = false, bool? showList}) {
+  void applySearch(
+      {bool dismissKeyboard = false,
+      bool? showList,
+      bool rememberCity = true}) {
     searchTimer?.cancel();
     searchTimer = null;
     if (dismissKeyboard) focus.unfocus();
     final term = search.text.trim();
+    final place = index?.resolve(term);
+    if (rememberCity && place != null) updateRecentCities(term);
     if (term == activeTerm && selectedCity == null && error == null) return;
     scrollToTop();
     setState(() {
@@ -85,7 +138,6 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
     });
     load();
     if (mapReady) {
-      final place = index?.resolve(term);
       if (place == null) {
         showUkraine();
       } else {
@@ -176,6 +228,7 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
   }
 
   void selectCity(ShopCity city) {
+    updateRecentCities(city.label);
     focus.unfocus();
     scrollToTop();
     setState(() {
@@ -274,6 +327,30 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
                     ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
                 children: [
+                  if (search.text.trim().isEmpty &&
+                      recentCities.isNotEmpty) ...[
+                    Row(
+                      children: [
+                        const Expanded(child: Text('Нещодавні міста')),
+                        IconButton(
+                          tooltip: 'Очистити історію міст',
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: () => updateRecentCities(null),
+                        ),
+                      ],
+                    ),
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        for (final name in recentCities)
+                          ActionChip(
+                            key: ValueKey('recent-city-$name'),
+                            label: Text(name),
+                            onPressed: () => searchForCity(name),
+                          ),
+                      ],
+                    ),
+                  ],
                   if (suggestions.isNotEmpty)
                     Wrap(
                       spacing: 6,
@@ -281,10 +358,7 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
                         for (final name in suggestions)
                           ActionChip(
                             label: Text(name),
-                            onPressed: () {
-                              search.text = name;
-                              applySearch(dismissKeyboard: true);
-                            },
+                            onPressed: () => searchForCity(name),
                           ),
                       ],
                     ),

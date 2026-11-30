@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:toytown/family_shops.dart';
 import 'package:toytown/family_shops_map.dart';
 import 'package:toytown/listing.dart';
@@ -53,7 +55,10 @@ Future<SettlementIndex> places() async => SettlementIndex.fromRows([
       ],
     ]);
 
-Widget screen(MapShops repo, {double scale = 1, bool withCatalog = false}) =>
+Widget screen(MapShops repo,
+        {double scale = 1,
+        bool withCatalog = false,
+        String accountId = 'family-a'}) =>
     MaterialApp(
         builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context).copyWith(
@@ -62,6 +67,7 @@ Widget screen(MapShops repo, {double scale = 1, bool withCatalog = false}) =>
         home: Builder(
             builder: (context) => Scaffold(
                 body: FamilyShopsMapScreen(
+                    accountId: accountId,
                     openCityListings: withCatalog
                         ? (city) => Navigator.of(context).push<void>(
                               MaterialPageRoute(
@@ -117,6 +123,51 @@ Future<void> show(WidgetTester tester, Finder finder,
 }
 
 void main() {
+  setUp(() {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+  });
+
+  testWidgets(
+      'recent city survives reopening, is private to the account and can be cleared',
+      (tester) async {
+    final repo = MapShops();
+    Future<void> reopen(String account) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(screen(repo, accountId: account));
+      await tester.pumpAndSettle();
+    }
+
+    await reopen('family-a');
+    final field = find.byKey(const ValueKey('map-search'));
+    for (final query in ['Полтава', 'Київ', 'Крамничка A']) {
+      await tester.enterText(field, query);
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+    }
+
+    await reopen('family-b');
+    final poltava = find.byKey(const ValueKey('recent-city-Полтава'));
+    final kyiv = find.byKey(const ValueKey('recent-city-Київ'));
+    expect(poltava, findsNothing);
+    expect(kyiv, findsNothing);
+    await reopen('family-a');
+    expect(kyiv, findsOneWidget);
+    expect(find.byKey(const ValueKey('recent-city-Крамничка A')), findsNothing);
+    await tester.tap(poltava);
+    await tester.pumpAndSettle();
+    expect(repo.calls.last, ('Полтава', 0));
+
+    await tester.tap(find.byTooltip('Очистити пошук'));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(poltava).dx, lessThan(tester.getTopLeft(kyiv).dx));
+    await tester.tap(find.byTooltip('Очистити історію міст'));
+    await tester.pumpAndSettle();
+    await reopen('family-a');
+    expect(find.text('Нещодавні міста'), findsNothing);
+  });
+
   testWidgets(
       'map groups real shops, filters by city and opens that family shop',
       (tester) async {
