@@ -255,6 +255,23 @@ class _CatalogScreenState extends State<CatalogScreen> {
   final search = TextEditingController();
   String category = 'Усі категорії';
   String deal = 'Усі формати';
+  bool sortByPrice = false;
+
+  String searchable(String value) => value
+      .toLowerCase()
+      .replaceAll(RegExp("[’ʼ'`‘]"), '')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+
+  void resetFilters() {
+    search.clear();
+    setState(() {
+      category = 'Усі категорії';
+      deal = 'Усі формати';
+      sortByPrice = false;
+    });
+  }
+
 
   @override
   void initState() {
@@ -280,28 +297,65 @@ class _CatalogScreenState extends State<CatalogScreen> {
     super.dispose();
   }
 
+  List<Listing> cheapestFirst(List<Listing> listings) {
+    final priced = <(int, Listing)>[];
+    final remaining = <Listing>[];
+    for (final entry in listings.indexed) {
+      if (entry.$2.dealType == 'sale' && entry.$2.price != null) {
+        priced.add(entry);
+      } else {
+        remaining.add(entry.$2);
+      }
+    }
+    priced.sort((a, b) {
+      final byPrice = a.$2.price!.compareTo(b.$2.price!);
+      return byPrice != 0 ? byPrice : a.$1.compareTo(b.$1);
+    });
+    return [...priced.map((entry) => entry.$2), ...remaining];
+  }
+
   @override
   Widget build(BuildContext context) => FutureBuilder<List<Listing>>(
     future: future,
     builder: (context, snap) {
-      if (snap.hasError) return Center(child: Text('Помилка завантаження: ${snap.error}'));
+      if (snap.hasError) {
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('Не вдалося завантажити оголошення.', textAlign: TextAlign.center),
+              TextButton.icon(
+                onPressed: refresh,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Спробувати ще раз'),
+              ),
+            ]),
+          ),
+        );
+      }
       if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-      final term = search.text.trim().toLowerCase();
+      final term = searchable(search.text);
+      final words = term.isEmpty ? const <String>[] : term.split(' ');
       final city = widget.city;
       final cityFilter = city == null ? null : normalizeSettlement(city);
-      final items = snap.data!.where((item) {
-        final matchesText = term.isEmpty ||
-          item.title.toLowerCase().contains(term) ||
-          item.description.toLowerCase().contains(term) ||
-          (cityFilter == null && item.city.toLowerCase().contains(term));
+      final hasFilters = search.text.isNotEmpty || category != 'Усі категорії' ||
+          deal != 'Усі формати' || sortByPrice;
+      final matches = snap.data!.where((item) {
         final matchesCity = cityFilter == null || normalizeSettlement(item.city) == cityFilter;
         final matchesCategory = category == 'Усі категорії' || item.category == category;
         final matchesDeal = deal == 'Усі формати' ||
           (deal == 'Дарування' && item.dealType == 'gift') ||
           (deal == 'Обмін' && item.dealType == 'exchange') ||
           (deal == 'Продаж' && item.dealType == 'sale');
-        return matchesCity && matchesText && matchesCategory && matchesDeal;
+        if (!matchesCity || !matchesCategory || !matchesDeal) return false;
+        if (words.isEmpty) return true;
+        final text = searchable([
+          item.title, item.description, if (cityFilter == null) item.city,
+          item.category,
+        ].join(' '));
+        return words.every(text.contains);
       }).toList();
+      final items = sortByPrice ? cheapestFirst(matches) : matches;
       return Column(children: [
         Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 8), child: Column(children: [
           if (city == null)
@@ -353,15 +407,30 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 icon: const Icon(Icons.clear), onPressed: () { search.clear(); setState(() {}); })),),
           const SizedBox(height: 8),
           Row(children: [
-            Expanded(child: DropdownButtonFormField<String>(isExpanded: true, value: category,
+            Expanded(child: DropdownButtonFormField<String>(isExpanded: true, key: ValueKey(category), initialValue: category,
               decoration: const InputDecoration(labelText: 'Категорія', border: OutlineInputBorder(), contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8)),
               items: ['Усі категорії', ...toyCategories].map((v) => DropdownMenuItem(value: v, child: Text(v, overflow: TextOverflow.ellipsis))).toList(),
               onChanged: (v) => setState(() => category = v ?? 'Усі категорії'))),
             const SizedBox(width: 8),
-            Expanded(child: DropdownButtonFormField<String>(isExpanded: true, value: deal,
+            Expanded(child: DropdownButtonFormField<String>(isExpanded: true, key: ValueKey(deal), initialValue: deal,
               decoration: const InputDecoration(labelText: 'Формат', border: OutlineInputBorder(), contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8)),
               items: ['Усі формати','Дарування','Обмін','Продаж'].map((v) => DropdownMenuItem(value: v, child: Text(v, overflow: TextOverflow.ellipsis))).toList(),
               onChanged: (v) => setState(() => deal = v ?? 'Усі формати'))),
+          ]),
+          Row(children: [
+            Expanded(child: Text('Знайдено: ${items.length}', style: Theme.of(context).textTheme.bodySmall)),
+            if (hasFilters)
+              TextButton(onPressed: resetFilters, child: const Text('Скинути')),
+            PopupMenuButton<bool>(
+              tooltip: 'Сортування оголошень',
+              icon: const Icon(Icons.sort),
+              initialValue: sortByPrice,
+              onSelected: (value) => setState(() => sortByPrice = value),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: false, child: Text('Найновіші')),
+                PopupMenuItem(value: true, child: Text('Спочатку дешевші')),
+              ],
+            ),
           ]),
         ])),
         Expanded(child: RefreshIndicator(onRefresh: refresh, child: items.isEmpty
@@ -375,7 +444,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
                     : 'Змініть пошуковий запит або фільтри.',
               ),
             ])
-          : ListView.separated(padding: const EdgeInsets.fromLTRB(12, 4, 12, 12), itemCount: items.length,
+          : ListView.separated(physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 12), itemCount: items.length,
               separatorBuilder: (_, __) => const SizedBox(height: 4),
               itemBuilder: (_, i) => ListingCard(key: ValueKey(items[i].id), item: items[i], readOnly: widget.readOnly, onChanged: refresh)))),
       ]);
