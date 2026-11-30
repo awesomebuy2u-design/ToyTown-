@@ -64,6 +64,7 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
   int watering = 0;
   int petHops = 0;
   _RoomToy? toy;
+  bool toyNearPet = false;
   String? playMessage;
 
   @override
@@ -164,6 +165,7 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
       watering = 0;
       petHops = 0;
       toy = null;
+      toyNearPet = false;
       playMessage = null;
       for (final piece in _Piece.values) {
         positions[piece] = piece.start;
@@ -286,6 +288,56 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
             : Icon(pieceIcon(piece), size: 31, color: const Color(0xFF44365C)),
       );
 
+  void moveToy() {
+    setState(() {
+      toyNearPet = !toyNearPet;
+      if (toyNearPet) petHops++;
+      playMessage = toyNearPet
+          ? 'Улюбленець грається з іграшкою!'
+          : 'Іграшка знову на килимку.';
+    });
+  }
+
+  Widget carpetToy(_RoomToy item, Size size) {
+    const tile = 48.0;
+    final pet = positions[_Piece.pet]!;
+    final petX = pet.dx * size.width;
+    final targetX = petX + (pet.dx < .32 ? 48 : -48);
+    final targetY = pet.dy * size.height + 22;
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+
+    return AnimatedPositioned(
+      key: const ValueKey('playroom-carpet-toy'),
+      duration: playing && !reducedMotion
+          ? const Duration(milliseconds: 320)
+          : Duration.zero,
+      curve: Curves.easeOutCubic,
+      left: (toyNearPet ? targetX : size.width * .24) - tile / 2,
+      top: (toyNearPet ? targetY : size.height * .77)
+              .clamp(tile / 2, size.height - tile / 2) -
+          tile / 2,
+      width: tile,
+      height: tile,
+      child: playing
+          ? Tooltip(
+              message: toyNearPet
+                  ? 'Повернути на килимок'
+                  : 'Підкотити до улюбленця',
+              child: Material(
+                shape: const CircleBorder(),
+                color: item.colour,
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: moveToy,
+                  child:
+                      Icon(item.icon, size: 28, color: const Color(0xFF44365C)),
+                ),
+              ),
+            )
+          : IgnorePointer(child: Icon(item.icon, size: 30, color: item.colour)),
+    );
+  }
+
   Widget room() => Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
@@ -329,16 +381,6 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
                             ),
                           ),
                         ),
-                      if (toy case final item?)
-                        Positioned(
-                          key: const ValueKey('playroom-carpet-toy'),
-                          left: size.width * .34 - 15,
-                          top: size.height * .77 - 15,
-                          child: IgnorePointer(
-                            child:
-                                Icon(item.icon, size: 30, color: item.colour),
-                          ),
-                        ),
                       for (final piece in _Piece.values)
                         Positioned(
                           left:
@@ -347,6 +389,7 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
                               pieceSize / 2,
                           child: roomItem(piece),
                         ),
+                      if (toy case final item?) carpetToy(item, size),
                     ],
                   ),
                 ),
@@ -388,6 +431,8 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
                           playing = value.single;
                           selected = null;
                           petHops = 0;
+                          toyNearPet = false;
+                          playMessage = null;
                         }),
                       ),
                     ),
@@ -397,8 +442,10 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
                     if (playing) ...[
                       Semantics(
                         liveRegion: true,
-                        child: Text(
-                            playMessage ?? 'Торкнися предметів у кімнаті.'),
+                        child: Text(playMessage ??
+                            (toy == null
+                                ? 'Торкнися предметів у кімнаті.'
+                                : 'Торкнися іграшки, щоб підкотити її до улюбленця.')),
                       ),
                       if (chestOpen)
                         Wrap(
@@ -412,8 +459,9 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
                                 onSelected: (chosen) {
                                   setState(() {
                                     toy = chosen ? item : null;
+                                    toyNearPet = false;
                                     playMessage = chosen
-                                        ? '${item.label} тепер на килимку'
+                                        ? 'Торкнися іграшки на килимку, щоб погратися з улюбленцем.'
                                         : 'Іграшку повернуто у скриню';
                                   });
                                   save();

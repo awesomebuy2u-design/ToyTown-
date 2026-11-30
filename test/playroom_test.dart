@@ -99,6 +99,19 @@ void main() {
     await tester.pumpAndSettle();
     final carpetToy = find.byKey(const ValueKey('playroom-carpet-toy'));
     expect(carpetToy, findsOneWidget);
+    final restingToy = tester.getCenter(carpetToy);
+    await tester.tap(find.byTooltip('Підкотити до улюбленця'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(tester.getCenter(pet).dy, lessThan(originalPet.dy));
+    await tester.pumpAndSettle();
+    expect(find.text('Улюбленець грається з іграшкою!'), findsOneWidget);
+    final nearPet = tester.getCenter(carpetToy);
+    expect((nearPet - originalPet).distance,
+        lessThan((restingToy - originalPet).distance));
+    await tester.tap(find.byTooltip('Повернути на килимок'));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(carpetToy), restingToy);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
