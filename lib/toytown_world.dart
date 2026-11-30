@@ -15,12 +15,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class ToyTownWorld extends StatefulWidget {
   const ToyTownWorld({super.key, required this.openListings, required this.openParent, this.openShops,
-    this.openExchanges, this.openMyListings, this.openToyIdea, this.openReview, this.openChats, this.openOwnListing, this.addShelfToy, this.client});
+    this.openMyListings, this.openExchanges, this.openWorkshop, this.openToyIdea, this.openReview, this.openChats, this.openOwnListing, this.addShelfToy, this.client});
   final SupabaseClient? client;
   final VoidCallback openListings;
   final VoidCallback openParent;
   final VoidCallback? openShops, openExchanges;
-  final VoidCallback? openMyListings, openChats;
+  final VoidCallback? openMyListings, openChats, openWorkshop;
   final Future<void> Function()? openToyIdea, openReview;
   final Future<void> Function(Listing)? openOwnListing;
   final Future<void> Function(int)? addShelfToy;
@@ -585,6 +585,15 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
               TextButton(onPressed: loadProgress, child: const Text('Повторити')),
             ...(tab == 0 ? [
             Text('Містечко іграшок', style: Theme.of(context).textTheme.headlineMedium),
+            if (widget.openWorkshop != null) ...[
+              const SizedBox(height: 8),
+              FilledButton.tonalIcon(
+                key: const ValueKey('world-exchange-workshop'),
+                onPressed: widget.openWorkshop,
+                icon: const Icon(Icons.swap_horiz_rounded),
+                label: const Text('Майстерня обміну'),
+              ),
+            ],
             const SizedBox(height: 16),
             TownVillage(openToys: widget.openListings, openShop: () => showTab(2),
               openPet: () => showTab(1), openGames: () => showTab(3),

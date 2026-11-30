@@ -16,6 +16,8 @@ import 'app_version.dart';
 import 'guardian_portal.dart';
 import 'partner_offers_screen.dart';
 import 'settlements.dart';
+import 'exchange_workshop.dart';
+import 'exchange_proposal.dart';
 
 SupabaseClient apiFor(BuildContext context) => GuardianScope.of(context)?.client ?? db!;
 
@@ -55,33 +57,44 @@ class WorldScreen extends StatelessWidget {
   Future<void> openOnline(BuildContext context, int tab, {
     bool shops = false,
     bool browsing = false,
-    bool startWithExchange = false,
+    bool exchangeFirst = false,
+    Listing? contactListing,
   }) {
     return Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => hasBackend
           ? AuthGate(initialTab: tab, shops: shops, browsing: browsing,
-              startWithExchange: startWithExchange)
+              exchangeFirst: exchangeFirst, contactListing: contactListing)
           : const SetupScreen(),
     ));
   }
+
+  Future<void> openToyDraft(BuildContext context, {bool exchange = false}) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (ideaContext) => ToyIdeaScreen(
+          initialFormat: exchange ? ToyIdeaFormat.exchange : ToyIdeaFormat.gift,
+          isSignedIn: () => db?.auth.currentUser != null,
+          signIn: () => openOnline(ideaContext, 4),
+          openReview: () => openOnline(ideaContext, 2),
+          openListing: (idea) async => await Navigator.of(ideaContext).push<bool>(
+            MaterialPageRoute(builder: (_) => AddListingScreen(initialIdea: idea)),
+          ) == true,
+        ),
+      ));
 
   @override
   Widget build(BuildContext context) => ToyTownWorld(
     client: db,
     openListings: () => openOnline(context, 0, browsing: true),
-    openExchanges: () => openOnline(context, 0, browsing: true, startWithExchange: true),
+    openExchanges: () => openOnline(context, 0, browsing: true, exchangeFirst: true),
     openParent: () => openOnline(context, 4),
     openShops: () => openOnline(context, 0, shops: true),
     openMyListings: () => openOnline(context, 1),
     openReview: () => openOnline(context, 2),
-    openToyIdea: () => Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (ideaContext) => ToyIdeaScreen(
-        isSignedIn: () => db?.auth.currentUser != null,
-        signIn: () => openOnline(ideaContext, 4),
-        openReview: () => openOnline(ideaContext, 2),
-        openListing: (idea) async => await Navigator.of(ideaContext).push<bool>(
-          MaterialPageRoute(builder: (_) => AddListingScreen(initialIdea: idea)),
-        ) == true,
+    openToyIdea: () => openToyDraft(context),
+    openWorkshop: () => Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (workshopContext) => ExchangeWorkshop(
+        openDraft: () => openToyDraft(workshopContext, exchange: true),
+        openExchange: () => openOnline(workshopContext, 0, browsing: true, exchangeFirst: true),
       ),
     )),
     openChats: () => openOnline(context, 5),
@@ -117,17 +130,18 @@ class SetupScreen extends StatelessWidget {
 }
 
 class AuthGate extends StatelessWidget {
-  const AuthGate({
-    super.key,
-    this.initialTab = 0,
-    this.shops = false,
-    this.browsing = false,
-    this.startWithExchange = false,
-    this.exchangeTarget,
-  });
+  const AuthGate({super.key, this.initialTab = 0, this.shops = false, this.browsing = false,
+    this.exchangeFirst = false, this.contactListing});
   final int initialTab;
-  final bool shops, browsing, startWithExchange;
-  final Listing? exchangeTarget;
+  final bool shops, browsing, exchangeFirst;
+  final Listing? contactListing;
+
+  void openContactForAdult(BuildContext context, Listing item) {
+    Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) => AuthGate(contactListing: item),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) => StreamBuilder<AuthState>(
     stream: db!.auth.onAuthStateChange,
@@ -135,23 +149,28 @@ class AuthGate extends StatelessWidget {
       final session = db!.auth.currentSession;
       if (session == null) return const AuthScreen();
       if (shops) return FamilyShopsScreen(repository: SupabaseFamilyShopsRepository(db!),
-        listingBuilder: (item) => ListingCard(item: item, readOnly: true));
-      if (browsing) return Scaffold(appBar: AppBar(title: const Text('Ярмарок іграшок')),
-        body: CatalogScreen(readOnly: true, startWithExchange: startWithExchange));
-      final target = exchangeTarget;
+        listingBuilder: (item) => ListingCard(item: item, readOnly: true,
+          requestGuardianContact: (item) => openContactForAdult(context, item)));
+      if (browsing) return Scaffold(
+        appBar: AppBar(title: Text(exchangeFirst ? 'Ярмарок обміну' : 'Ярмарок іграшок')),
+        body: CatalogScreen(
+          readOnly: true,
+          exchangeFirst: exchangeFirst,
+          requestGuardianContact: (item) => openContactForAdult(context, item),
+        ),
+      );
       return GuardianPortal(key: ValueKey(session.user.id), account: db!, url: supabaseUrl,
         publishableKey: supabaseAnonKey,
         scopedClient: (token) => SupabaseClient(supabaseUrl, supabaseAnonKey,
           headers: {'x-toytown-guardian': token},
           authOptions: const AuthClientOptions(autoRefreshToken: false),
           accessToken: () async => db!.auth.currentSession?.accessToken),
-        home: (context) => target == null
-            ? HomeShell(initialTab: initialTab)
-            : ListingDetails(
-                item: target,
-                canContact: true,
-                onClose: GuardianScope.of(context)?.close,
-              ));
+        home: (context) {
+          final item = contactListing;
+          if (item == null) return HomeShell(initialTab: initialTab);
+          return ListingDetails(item: item, canContact: true,
+            closeGuardian: GuardianScope.of(context)?.close);
+        });
     },
   );
 }
@@ -265,9 +284,11 @@ class CatalogScreen extends StatefulWidget {
     this.readOnly = false,
     this.city,
     this.loadListings,
-    this.startWithExchange = false,
+    this.exchangeFirst = false,
+    this.requestGuardianContact,
   });
-  final bool readOnly, startWithExchange;
+  final bool readOnly, exchangeFirst;
+  final ValueChanged<Listing>? requestGuardianContact;
   final String? city;
   final Future<List<Listing>> Function()? loadListings;
   @override
@@ -278,7 +299,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   late Future<List<Listing>> future;
   final search = TextEditingController();
   String category = 'Усі категорії';
-  late String deal = widget.startWithExchange ? 'Обмін' : 'Усі формати';
+  late String deal = widget.exchangeFirst ? 'Обмін' : 'Усі формати';
   bool sortByPrice = false;
 
   String searchable(String value) => value
@@ -402,7 +423,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
                     builder: (_) => FamilyShopsScreen(
                       repository: SupabaseFamilyShopsRepository(db!),
-                      listingBuilder: (item) => ListingCard(item: item, readOnly: widget.readOnly),
+                      listingBuilder: (item) => ListingCard(item: item, readOnly: widget.readOnly,
+                        requestGuardianContact: widget.requestGuardianContact),
                     ),
                   )),
                   icon: const Icon(Icons.holiday_village_rounded),
@@ -473,7 +495,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
           : ListView.separated(physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(12, 4, 12, 12), itemCount: items.length,
               separatorBuilder: (_, __) => const SizedBox(height: 4),
-              itemBuilder: (_, i) => ListingCard(key: ValueKey(items[i].id), item: items[i], readOnly: widget.readOnly, onChanged: refresh)))),
+              itemBuilder: (_, i) => ListingCard(key: ValueKey(items[i].id), item: items[i], readOnly: widget.readOnly, onChanged: refresh,
+                requestGuardianContact: widget.requestGuardianContact)))),
       ]);
     },
   );
@@ -524,10 +547,11 @@ class _MyShopScreenState extends State<MyShopScreen> {
 class ListingCard extends StatefulWidget {
   final Listing item; final bool showStatus, readOnly;
   final VoidCallback? onUnsaved;
+  final ValueChanged<Listing>? requestGuardianContact;
   final Future<void> Function()? onDelete;
   final Future<void> Function()? onChanged;
   final Future<String> Function(String)? loadPhoto;
-  const ListingCard({super.key, required this.item, this.showStatus = false, this.readOnly = false, this.onUnsaved, this.onDelete, this.onChanged, this.loadPhoto});
+  const ListingCard({super.key, required this.item, this.showStatus = false, this.readOnly = false, this.onUnsaved, this.onDelete, this.onChanged, this.loadPhoto, this.requestGuardianContact});
   @override
   State<ListingCard> createState() => _ListingCardState();
 }
@@ -568,8 +592,8 @@ class _ListingCardState extends State<ListingCard> {
         item: widget.item,
         canContact: !widget.showStatus && !widget.readOnly,
         readOnly: widget.readOnly,
-        canRequestExchange: widget.readOnly && !widget.showStatus,
         onDelete: widget.onDelete,
+        requestGuardianContact: widget.requestGuardianContact,
       ),
     ));
     if (deleted == true && mounted) await widget.onChanged?.call();
@@ -688,13 +712,14 @@ class _SavedListingsScreenState extends State<SavedListingsScreen> {
 }
 
 class ListingDetails extends StatefulWidget {
-  const ListingDetails({super.key, required this.item, required this.canContact,
-    this.readOnly = false, this.canRequestExchange = false, this.onDelete, this.onClose});
+  const ListingDetails({super.key, required this.item, required this.canContact, this.readOnly = false,
+    this.onDelete, this.requestGuardianContact, this.closeGuardian});
 
+  final ValueChanged<Listing>? requestGuardianContact;
+  final VoidCallback? closeGuardian;
   final Listing item;
-  final bool canContact, readOnly, canRequestExchange;
+  final bool canContact, readOnly;
   final Future<void> Function()? onDelete;
-  final VoidCallback? onClose;
 
   @override
   State<ListingDetails> createState() => _ListingDetailsState();
@@ -738,12 +763,8 @@ class _ListingDetailsState extends State<ListingDetails> {
     };
     return Scaffold(
       appBar: AppBar(
+        leading: widget.closeGuardian == null ? null : BackButton(onPressed: widget.closeGuardian),
         title: Text(item.title),
-        leading: widget.onClose == null ? null : IconButton(
-          tooltip: 'Назад до ярмарку',
-          icon: const Icon(Icons.arrow_back),
-          onPressed: widget.onClose,
-        ),
       ),
       body: SafeArea(
         child: ListView(
@@ -789,19 +810,17 @@ class _ListingDetailsState extends State<ListingDetails> {
             Text(item.description, style: text.bodyMedium?.copyWith(height: 1.25)),
             if (!widget.readOnly && GuardianScope.of(context) != null)
               ListingPartnerOffers(client: apiFor(context), listingId: item.id),
-            if (widget.canRequestExchange && item.dealType == 'exchange' && db?.auth.currentUser != null)
+            if (widget.requestGuardianContact != null && item.dealType == 'exchange')
               FilledButton.icon(
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => AuthGate(exchangeTarget: item),
-                )),
-                icon: const Icon(Icons.lock_outline),
-                label: const Text('Дорослим: домовитися про обмін'),
+                onPressed: () => widget.requestGuardianContact!(item),
+                icon: const Icon(Icons.family_restroom),
+                label: const Text('Попросити дорослого домовитися'),
               ),
             if (widget.canContact && !ownsListing)
               FilledButton.icon(
                 onPressed: () => _startListingChat(context, item),
                 icon: const Icon(Icons.chat_bubble_outline),
-                label: const Text('Написати родині'),
+                label: Text(item.dealType == 'exchange' ? 'Обговорити обмін' : 'Написати родині'),
               ),
           ],
         ),
@@ -814,7 +833,7 @@ class _ListingDetailsState extends State<ListingDetails> {
 
 Future<void> _startListingChat(BuildContext context, Listing item) async {
   try { final id=await apiFor(context).rpc('start_listing_conversation',params:{'target_listing':item.id});
-    if(context.mounted) await Navigator.push(context,MaterialPageRoute(builder:(_)=>ConversationScreen(conversationId:id.toString(),title:item.title)));
+    if(context.mounted) await Navigator.push(context,MaterialPageRoute(builder:(_)=>ConversationScreen(conversationId:id.toString(),title:item.title, isExchange:item.dealType == 'exchange')));
   } catch(e) { if(context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Не вдалося відкрити чат: $e'))); }
 }
 
@@ -1237,7 +1256,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
         if (mounted) setState(() => chats = rows);
         return;
       }
-      final rows = await apiFor(context).from('family_conversations').select('id,listing_id,created_at,updated_at,family_a,family_b,listing:listings(title)').order('updated_at', ascending:false);
+      final rows = await apiFor(context).from('family_conversations').select('id,listing_id,created_at,updated_at,family_a,family_b,listing:listings(title,deal_type)').order('updated_at', ascending:false);
       final states = await apiFor(context).from('conversation_user_state').select('conversation_id,hidden').eq('user_id', db!.auth.currentUser!.id);
       final hidden = {for (final row in states) if (row['hidden'] == true) row['conversation_id']};
       if (mounted) setState(() => chats = List<Map<String,dynamic>>.from(rows).where((row) => !hidden.contains(row['id'])).toList());
@@ -1276,14 +1295,15 @@ class _ChatsScreenState extends State<ChatsScreen> {
     if(chats.isEmpty) const EmptyState(icon:Icons.forum_outlined,title:'Поки немає розмов',subtitle:'Відкрийте оголошення в каталозі та натисніть «Написати родині».'),
     ...chats.map((c)=>Card(child:ListTile(leading:const CircleAvatar(child:Icon(Icons.forum_outlined)),title:Text((c['listing'] is Map ? c['listing']['title'] : null) ?? 'Домовленість між родинами'),subtitle:Text('Створено: ${c['created_at'].toString().substring(0,10)}'),
       trailing: ContentDeleteButton(kind: DeletableContent.conversation, compact: true, onDelete: () => clearConversation(c['id'].toString())),
-      onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>ConversationScreen(conversationId:c['id'].toString(),title:(c['listing'] is Map ? c['listing']['title'] : null) ?? 'Розмова'))).then((_)=>load())))),
+      onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>ConversationScreen(conversationId:c['id'].toString(),title:(c['listing'] is Map ? c['listing']['title'] : null) ?? 'Розмова', isExchange: c['listing'] is Map && c['listing']['deal_type'] == 'exchange'))).then((_)=>load())))),
   ]));
 }
 
 class ConversationScreen extends StatefulWidget {
   final String conversationId, title;
   const ConversationScreen({super.key,required this.conversationId,required this.title,
-    this.messageLoader, this.clearChat, this.currentUserId, this.removeMessage});
+    this.messageLoader, this.clearChat, this.currentUserId, this.removeMessage, this.isExchange = false});
+  final bool isExchange;
   final Future<List<Map<String, dynamic>>> Function()? messageLoader;
   final Future<void> Function()? clearChat;
   final Future<void> Function(String)? removeMessage;
@@ -1295,7 +1315,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   final composer=TextEditingController();
   final deletedMessageIds = <String>{};
   List<Map<String,dynamic>> messages=[];
-  bool sending=false,loading=true;
+  bool sending=false,loading=true, proposing=false;
   @override
   void initState(){super.initState();load();}
   Future<void> load() async {
@@ -1307,19 +1327,41 @@ class _ConversationScreenState extends State<ConversationScreen> {
     finally{if(mounted)setState(()=>loading=false);}
   }
   Future<void> createAgreement() async {
-    final note = TextEditingController(text: 'Домовленість щодо іграшки з цієї розмови. Передачу узгоджують дорослі у громадському місці.');
-    final accepted = await showDialog<bool>(useRootNavigator: false, context: context, builder: (ctx) => AlertDialog(
-      title: const Text('Нова домовленість'),
-      content: TextField(controller: note, maxLines: 3, maxLength: 500, decoration: const InputDecoration(labelText: 'Умови домовленості')),
-      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Скасувати')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Надіслати пропозицію'))],
-    ));
-    if (accepted != true) { note.dispose(); return; }
+    if (proposing || GuardianScope.of(context) == null) return;
+    setState(() => proposing = true);
     try {
-      await apiFor(context).rpc('create_exchange_agreement', params: {'target_conversation': widget.conversationId, 'agreement_note': note.text.trim()});
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Пропозицію домовленості створено. Відкрийте вкладку «Угоди».')));
-    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Не вдалося створити домовленість: $e'))); }
-    finally { note.dispose(); }
+      final note = await showDialog<String>(
+        useRootNavigator: false,
+        context: context,
+        builder: (_) => widget.isExchange
+            ? ExchangeProposalDialog(listingTitle: widget.title)
+            : const _AgreementNoteDialog(),
+      );
+      if (!mounted || note == null) return;
+      await apiFor(context).rpc('create_exchange_agreement', params: {
+        'target_conversation': widget.conversationId,
+        'agreement_note': note,
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Пропозиція надіслана. Інша родина може відповісти в угодах.'),
+      ));
+      await openAgreements();
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Не вдалося надіслати пропозицію. Спробуйте ще раз.')),
+      );
+    } finally {
+      if (mounted) setState(() => proposing = false);
+    }
   }
+
+  Future<void> openAgreements() => Navigator.of(context).push<void>(
+    MaterialPageRoute(builder: (_) => Scaffold(
+      appBar: AppBar(title: const Text('Угоди')),
+      body: const AgreementsScreen(),
+    )),
+  );
 
   Future<void> send() async {
     final body=composer.text.trim(); if(body.isEmpty||sending)return;
@@ -1349,8 +1391,20 @@ class _ConversationScreenState extends State<ConversationScreen> {
   @override
   Widget build(BuildContext context){final myId=widget.currentUserId ?? db!.auth.currentUser!.id;return Scaffold(
     appBar:AppBar(title:Text(widget.title,maxLines:1,overflow:TextOverflow.ellipsis),actions:[
-      IconButton(tooltip:'Створити домовленість',icon:const Icon(Icons.handshake_outlined),onPressed:createAgreement),PopupMenuButton<String>(tooltip:'Домовленість',onSelected:(v){composer.text=v;},itemBuilder:(_)=>const [PopupMenuItem(value:'Пропоную обмінятися цією іграшкою. Чи цікава вам така пропозиція?',child:Text('Запропонувати обмін')),PopupMenuItem(value:'Чи можемо домовитися про дарування цієї іграшки?',child:Text('Запропонувати дарування')),PopupMenuItem(value:'Чи зручна вам зустріч у громадському місці? Не надсилайте домашню адресу.',child:Text('Узгодити безпечну передачу'))]),IconButton(tooltip:'Оновити',onPressed:load,icon:const Icon(Icons.refresh))]),
+      IconButton(tooltip:'Створити домовленість',icon:const Icon(Icons.handshake_outlined),onPressed:proposing?null:createAgreement),PopupMenuButton<String>(tooltip:'Домовленість',onSelected:(v){composer.text=v;},itemBuilder:(_)=>const [PopupMenuItem(value:'Пропоную обмінятися цією іграшкою. Чи цікава вам така пропозиція?',child:Text('Запропонувати обмін')),PopupMenuItem(value:'Чи можемо домовитися про дарування цієї іграшки?',child:Text('Запропонувати дарування')),PopupMenuItem(value:'Чи зручна вам зустріч у громадському місці? Не надсилайте домашню адресу.',child:Text('Узгодити безпечну передачу'))]),IconButton(tooltip:'Оновити',onPressed:load,icon:const Icon(Icons.refresh))]),
     body:Column(children:[
+      if (widget.isExchange && GuardianScope.of(context) != null)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Wrap(spacing: 8, children: [
+            FilledButton.tonalIcon(
+              onPressed: proposing ? null : createAgreement,
+              icon: const Icon(Icons.swap_horiz_rounded),
+              label: const Text('Запропонувати обмін'),
+            ),
+            TextButton(onPressed: openAgreements, child: const Text('Угоди')),
+          ]),
+        ),
       Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Align(alignment: Alignment.centerRight,
         child: ContentDeleteButton(kind: DeletableContent.conversation, onDelete: clearChat))),
       Expanded(child:loading?const Center(child:CircularProgressIndicator()):messages.isEmpty?const EmptyState(icon:Icons.chat_bubble_outline,title:'Почніть розмову',subtitle:'Домовляйтеся про іграшку лише як дорослі представники родин.'):ListView.builder(padding:const EdgeInsets.all(16),itemCount:messages.length,itemBuilder:(context,i){
@@ -1361,6 +1415,43 @@ class _ConversationScreenState extends State<ConversationScreen> {
     })),
     SafeArea(child:Padding(padding:const EdgeInsets.fromLTRB(12,8,12,12),child:Row(children:[Expanded(child:TextField(controller:composer,minLines:1,maxLines:4,maxLength:1000,decoration:const InputDecoration(hintText:'Повідомлення…',counterText:'',border:OutlineInputBorder()))),const SizedBox(width:8),IconButton.filled(onPressed:sending?null:send,icon:const Icon(Icons.send))]))),
   ]));}
+}
+
+class _AgreementNoteDialog extends StatefulWidget {
+  const _AgreementNoteDialog();
+
+  @override
+  State<_AgreementNoteDialog> createState() => _AgreementNoteDialogState();
+}
+
+class _AgreementNoteDialogState extends State<_AgreementNoteDialog> {
+  final note = TextEditingController(
+    text: 'Домовленість щодо іграшки з цієї розмови. Передачу узгоджують дорослі у громадському місці.',
+  );
+
+  @override
+  void dispose() {
+    note.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Нова домовленість'),
+    content: TextField(
+      controller: note,
+      maxLines: 3,
+      maxLength: 500,
+      decoration: const InputDecoration(labelText: 'Умови домовленості'),
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Скасувати')),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, note.text.trim()),
+        child: const Text('Надіслати пропозицію'),
+      ),
+    ],
+  );
 }
 
 class AgreementsScreen extends StatefulWidget {
