@@ -26,3 +26,21 @@ create function public.start_listing_conversation(target_listing uuid) returns u
 $$;
 create role service_role bypassrls;
 grant usage on schema public to service_role;
+
+-- Core moderation RPC, captured from the deployed schema for the isolated fixture.
+create function public.approve_listing(target_listing uuid, approve boolean, note text default null)
+returns void language plpgsql security definer set search_path=public as $$
+declare target_family uuid;
+begin
+  select family_id into target_family from public.listings where id = target_listing;
+  if target_family is null or not public.is_family_guardian(target_family) then
+    raise exception 'Not authorized';
+  end if;
+  update public.listings
+  set status = case when approve then 'approved' else 'rejected' end,
+      moderation_note = left(coalesce(note, ''), 500),
+      updated_at = now()
+  where id = target_listing and status = 'pending';
+  if not found then raise exception 'Listing not found or no longer pending'; end if;
+end;
+$$;

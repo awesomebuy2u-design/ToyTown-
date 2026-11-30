@@ -791,12 +791,29 @@ class _ModerationScreenState extends State<ModerationScreen> {
     final userId = db!.auth.currentUser!.id;
     final member = await apiFor(context).from('family_members').select('family_id').eq('user_id', userId).maybeSingle();
     if (member == null) return [];
-    final rows = await apiFor(context).from('listings').select('id,title,description,city,category,deal_type,photo_path,created_at')
+    final rows = await apiFor(context).from('listings').select('id,title,description,city,category,condition,deal_type,price,photo_path,created_at')
       .eq('family_id', member['family_id']).eq('status', 'pending').order('created_at');
     return List<Map<String, dynamic>>.from(rows);
   }
 
   Future<void> decide(Map<String, dynamic> item, bool approve) async {
+    if (busy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      useRootNavigator: false,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(approve ? 'Опублікувати оголошення?' : 'Відхилити оголошення?'),
+        content: Text(item['title'] as String? ?? ''),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Назад')),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(approve ? 'Опублікувати' : 'Відхилити'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || busy) return;
     setState(() => busy = true);
     try {
       await apiFor(context).rpc('approve_listing', params: {
@@ -834,9 +851,19 @@ class _ModerationScreenState extends State<ModerationScreen> {
                   : Text(photo.hasError ? 'Фото недоступне.' : 'Завантаження фото…'),
               ),
             const SizedBox(height: 6), Text(item['description'] ?? ''),
-            const SizedBox(height: 8), Wrap(spacing: 8, children: [Chip(label: Text(item['category'] ?? 'Інше')), Chip(label: Text(item['city'] ?? ''))]),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 4, children: [
+              Chip(label: Text(item['category'] ?? 'Інше')),
+              Chip(label: Text(item['city'] ?? '')),
+              Chip(label: Text(item['condition'] == 'new' ? 'Нова' : 'Вживана')),
+              Chip(label: Text(switch (item['deal_type']) {
+                'sale' => item['price'] == null ? 'Продаж' : 'Продаж · ${item['price']} грн',
+                'exchange' => 'Обмін',
+                _ => 'Дарування',
+              })),
+            ]),
             const SizedBox(height: 8), const Text('Переконайтеся, що опис і фото не містять персональних даних дитини або домашньої адреси.', style: TextStyle(fontSize: 12, color: Colors.black54)),
-            const SizedBox(height: 12), Row(children: [Expanded(child: OutlinedButton(onPressed: busy ? null : () => decide(item, false), child: const Text('Відхилити'))), const SizedBox(width: 10), Expanded(child: FilledButton(onPressed: busy ? null : () => decide(item, true), child: const Text('Підтвердити')))]),
+            const SizedBox(height: 12), Row(children: [Expanded(child: OutlinedButton(onPressed: busy ? null : () => decide(item, false), child: const Text('Відхилити'))), const SizedBox(width: 10), Expanded(child: FilledButton(onPressed: busy ? null : () => decide(item, true), child: const Text('Опублікувати')))]),
           ])));
         },
       ));

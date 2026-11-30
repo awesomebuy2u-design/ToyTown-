@@ -47,13 +47,25 @@ begin
   challenge:=public.begin_guardian_setup();
   begin perform public.finish_guardian_setup(challenge,'555111'); raise exception 'Unverified PIN enrollment accepted';
   exception when insufficient_privilege then null; end;
-  insert into public.listings(family_id,title,condition,deal_type,city,preferred_shelf)
-    values(f,'Shop draft','used','gift','Полтава',2) returning id into b;
+  insert into public.listings(family_id,title,description,category,condition,deal_type,city,price,preferred_shelf)
+    values(f,'Shop draft','Complete set','Конструктори','new','sale','Полтава',250,2)
+    returning id into b;
   insert into public.listings(id,family_id,title,condition,deal_type,city,preferred_shelf)
     values(b,f,'Duplicate draft','used','gift','Полтава',0) on conflict(id) do nothing;
   if (select title from public.listings where id=b) is distinct from 'Shop draft' then
     raise exception 'Retried child draft overwrote its original submission';
   end if;
+  begin
+    perform public.approve_listing(b,true);
+    raise exception 'Draft published from child mode';
+  exception when insufficient_privilege then null; end;
+  perform set_config('request.jwt.claim.sub',v::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('session_id',other)::text,true);
+  if exists(select 1 from public.public_listings where id=b)
+    or exists(select 1 from public.family_shop_listings(f,50,0) where id=b)
+    then raise exception 'Another family could see the pending draft'; end if;
+  perform set_config('request.jwt.claim.sub',u::text,true);
+  perform set_config('request.jwt.claims',claims::text,true);
   if exists(select 1 from public.exchange_agreements) or exists(select 1 from public.partner_offers()) then raise exception 'Child accessed adult data'; end if;
   begin perform public.delete_own_listing(item); raise exception 'Child removed listing'; exception when insufficient_privilege then null; end;
   begin perform public.start_listing_conversation(item); raise exception 'Child opened conversation'; exception when insufficient_privilege then null; end;
@@ -76,12 +88,20 @@ begin
   if token is null then raise exception 'Verified PIN rejected'; end if;
   perform set_config('request.headers',jsonb_build_object('x-toytown-guardian',token)::text,true);
   if not private.guardian_valid() then raise exception 'Guardian proof rejected'; end if;
+  perform public.approve_listing(b,true,'Checked by an adult');
+  if (select placements->>b::text from public.family_shop_layouts where family_id=f) is distinct from '2'
+    then raise exception 'Approval lost the requested shelf'; end if;
   perform public.hide_own_exchange_agreement(a); perform public.hide_own_exchange_agreement(a);
   if (select count(*) from public.my_hidden_exchange_agreements())<>1 then raise exception 'Agreement hiding failed'; end if;
   if (select count(*) from public.partner_offers(item))<>1 then raise exception 'Incorrect partner matching or expiry'; end if;
   if not public.touch_guardian() then raise exception 'Guardian renewal failed'; end if;
   perform set_config('request.jwt.claim.sub',v::text,true);
   perform set_config('request.jwt.claims',jsonb_build_object('session_id',other)::text,true);
+  if not exists(select 1 from public.public_listings
+    where id=b and title='Shop draft' and description='Complete set' and city='Полтава'
+      and category='Конструктори' and condition='new' and deal_type='sale' and price=250)
+    or not exists(select 1 from public.family_shop_listings(f,50,0) where id=b)
+    then raise exception 'Approval did not publish the complete listing for the other family'; end if;
   if private.guardian_valid() or exists(select 1 from public.saved_listings)
     or exists(select 1 from public.my_hidden_exchange_agreements()) then raise exception 'Family isolation failed'; end if;
   perform set_config('request.jwt.claim.sub',u::text,true);
@@ -126,9 +146,6 @@ begin
   if public.unlock_guardian('0427') is not null then
     raise exception 'Four-digit PIN lockout failed';
   end if;
-  execute 'reset role';
-  update public.listings set status='approved' where id=b;
-  if (select placements->>b::text from public.family_shop_layouts where family_id=f) is distinct from '2' then raise exception 'Approval lost requested shelf'; end if;
 end $$;
-select 'PASS: two-family guardian enrollment and recovery, PIN attempts, scoped access, idle lock, child drafts, shelves, bookmarks, hidden agreements and partner offers' as result;
+select 'PASS: two-family draft privacy, child approval denied, PIN-gated publication, full catalog listing, requested shelf placement, guardian recovery and partner offers' as result;
 rollback;
