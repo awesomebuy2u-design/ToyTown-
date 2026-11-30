@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import 'toytown_world.dart';
 import 'listing.dart';
+import 'listing_thumbnail.dart';
 import 'listing_draft_submission.dart';
 import 'toy_idea.dart';
 import 'family_shops.dart';
@@ -429,7 +430,8 @@ class ListingCard extends StatefulWidget {
   final VoidCallback? onUnsaved;
   final Future<void> Function()? onDelete;
   final Future<void> Function()? onChanged;
-  const ListingCard({super.key, required this.item, this.showStatus = false, this.readOnly = false, this.onUnsaved, this.onDelete, this.onChanged});
+  final Future<String> Function(String)? loadPhoto;
+  const ListingCard({super.key, required this.item, this.showStatus = false, this.readOnly = false, this.onUnsaved, this.onDelete, this.onChanged, this.loadPhoto});
   @override
   State<ListingCard> createState() => _ListingCardState();
 }
@@ -461,6 +463,21 @@ class _ListingCardState extends State<ListingCard> {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Не вдалося зберегти: $e')));
     } finally { if (mounted) setState(() => saving = false); }
   }
+  Future<String> signedPhoto(String path) => apiFor(context)
+      .storage.from('listing-images').createSignedUrl(path, 60);
+
+  Future<void> openDetails() async {
+    final deleted = await Navigator.of(context).push<bool>(MaterialPageRoute<bool>(
+      builder: (_) => ListingDetails(
+        item: widget.item,
+        canContact: !widget.showStatus && !widget.readOnly,
+        readOnly: widget.readOnly,
+        onDelete: widget.onDelete,
+      ),
+    ));
+    if (deleted == true && mounted) await widget.onChanged?.call();
+  }
+
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
@@ -479,24 +496,41 @@ class _ListingCardState extends State<ListingCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(children: [
-              const Icon(Icons.toys, size: 20, color: Color(0xFF6C63D9)),
-              const SizedBox(width: 8),
-              Expanded(child: Text(
-                item.title,
-                style: text.titleMedium?.copyWith(fontWeight: FontWeight.bold, height: 1.2),
-              )),
-              if (canContact) IconButton(
-                tooltip: saved ? 'Прибрати зі збереженого' : 'Зберегти',
-                onPressed: saving ? null : _toggleSaved,
-                icon: Icon(saved ? Icons.bookmark : Icons.bookmark_border,
-                  color: saved ? const Color(0xFF6C63D9) : null),
-              ),
-            ]),
-            const SizedBox(height: 4),
-            Text(
-              [format, item.city, item.category].where((value) => value.isNotEmpty).join(' · '),
-              style: text.bodySmall?.copyWith(fontWeight: FontWeight.w600, height: 1.2),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ListingThumbnail(
+                  path: item.photoPath,
+                  loadPhoto: widget.loadPhoto ?? signedPhoto,
+                  onOpen: openDetails,
+                ),
+                const SizedBox(width: 10),
+                Expanded(child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(item.title, style: text.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold, height: 1.2,
+                    )),
+                    const SizedBox(height: 4),
+                    Text(format, style: text.labelLarge?.copyWith(
+                      color: Theme.of(context).colorScheme.primary,
+                      fontWeight: FontWeight.w700,
+                      height: 1.2,
+                    )),
+                    if (item.city.isNotEmpty || item.category.isNotEmpty)
+                      Text(
+                        [item.city, item.category].where((value) => value.isNotEmpty).join(' · '),
+                        style: text.bodySmall?.copyWith(height: 1.2),
+                      ),
+                  ],
+                )),
+                if (canContact) IconButton(
+                  tooltip: saved ? 'Прибрати зі збереженого' : 'Зберегти',
+                  onPressed: saving ? null : _toggleSaved,
+                  icon: Icon(saved ? Icons.bookmark : Icons.bookmark_border,
+                    color: saved ? const Color(0xFF6C63D9) : null),
+                ),
+              ],
             ),
             if (showStatus) StatusChip(status: item.status),
             if (item.description.trim().isNotEmpty) ...[
@@ -506,13 +540,7 @@ class _ListingCardState extends State<ListingCard> {
             ],
             Wrap(spacing: 4, children: [
               TextButton(
-                onPressed: () async {
-                  final deleted = await Navigator.of(context).push<bool>(MaterialPageRoute<bool>(
-                    builder: (_) => ListingDetails(item: item, canContact: canContact,
-                      readOnly: widget.readOnly, onDelete: widget.onDelete),
-                  ));
-                  if (deleted == true && context.mounted) await widget.onChanged?.call();
-                },
+                onPressed: openDetails,
                 child: const Text('Переглянути оголошення'),
               ),
               if (canContact) TextButton(
