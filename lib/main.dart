@@ -300,7 +300,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
           Row(children: [
             Expanded(child: DropdownButtonFormField<String>(isExpanded: true, value: category,
               decoration: const InputDecoration(labelText: 'Категорія', border: OutlineInputBorder(), contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8)),
-              items: ['Усі категорії','Конструктори','Ляльки','Машинки','Настільні ігри','М’які іграшки','Інше'].map((v) => DropdownMenuItem(value: v, child: Text(v, overflow: TextOverflow.ellipsis))).toList(),
+              items: ['Усі категорії', ...toyCategories].map((v) => DropdownMenuItem(value: v, child: Text(v, overflow: TextOverflow.ellipsis))).toList(),
               onChanged: (v) => setState(() => category = v ?? 'Усі категорії'))),
             const SizedBox(width: 8),
             Expanded(child: DropdownButtonFormField<String>(isExpanded: true, value: deal,
@@ -596,7 +596,9 @@ class _AddListingScreenState extends State<AddListingScreen> {
       title.text = idea.title;
       description.text = idea.description;
       condition = idea.condition.listingValue;
+      category = idea.category ?? category;
       deal = idea.format.name;
+      if (deal == 'sale') price.text = idea.price?.toString() ?? '';
     }
     loadCity();
   }
@@ -674,8 +676,8 @@ class _AddListingScreenState extends State<AddListingScreen> {
     if (toyTitle.length < 2 || settlement.isEmpty) {
       throw const FormatException('Вкажіть назву і місто.');
     }
-    final amount = int.tryParse(price.text.trim());
-    if (deal == 'sale' && (amount == null || amount < 1 || amount > 2147483647)) {
+    final amount = parseToySalePrice(price.text);
+    if (deal == 'sale' && amount == null) {
       throw const FormatException('Укажіть ціну в цілих гривнях.');
     }
     if (!(await SettlementIndex.shared).containsCity(settlement)) {
@@ -759,7 +761,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
     TextField(controller: title, enabled: editing, maxLength: 80, decoration: InputDecoration(labelText: 'Назва іграшки', border: const OutlineInputBorder(), suffixIcon: mic(title))),
     const SizedBox(height: 12), TextField(controller: description, enabled: editing, maxLines: 3, decoration: InputDecoration(labelText: 'Опис', border: const OutlineInputBorder(), suffixIcon: mic(description))),
     const SizedBox(height: 12), TextField(controller: city, enabled: !loadingCity && editing, decoration: InputDecoration(labelText: 'Місто (без адреси)', border: const OutlineInputBorder(), helperText: loadingCity ? 'Завантажуємо місто родини…' : 'Місто з профілю родини')),
-    const SizedBox(height: 12), DropdownButtonFormField<String>(initialValue: category, decoration: const InputDecoration(labelText: 'Категорія'), items: ['Конструктори','Ляльки','Машинки','Настільні ігри','М’які іграшки','Інше'].map((v)=>DropdownMenuItem(value:v, child:Text(v))).toList(), onChanged:editing ? (v)=>setState(()=>category=v!) : null),
+    const SizedBox(height: 12), DropdownButtonFormField<String>(initialValue: category, decoration: const InputDecoration(labelText: 'Категорія'), items: toyCategories.map((v)=>DropdownMenuItem(value:v, child:Text(v))).toList(), onChanged:editing ? (v)=>setState(()=>category=v!) : null),
     const SizedBox(height: 12), DropdownButtonFormField<String>(initialValue: condition, decoration: const InputDecoration(labelText: 'Стан'), items: const [DropdownMenuItem(value:'new', child:Text('Нова')), DropdownMenuItem(value:'used', child:Text('Вживана'))], onChanged:editing ? (v)=>setState(()=>condition=v!) : null),
     const SizedBox(height: 12), DropdownButtonFormField<String>(initialValue: deal, decoration: const InputDecoration(labelText: 'Формат'), items: const [DropdownMenuItem(value:'gift', child:Text('Дарування')), DropdownMenuItem(value:'exchange', child:Text('Обмін')), DropdownMenuItem(value:'sale', child:Text('Продаж'))], onChanged:editing ? (v)=>setState(()=>deal=v!) : null),
     if (deal == 'sale') TextField(controller: price, enabled: editing, keyboardType: TextInputType.number, maxLength: 10,

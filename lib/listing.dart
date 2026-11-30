@@ -1,3 +1,12 @@
+const toyCategories = [
+  'Конструктори', 'Ляльки', 'Машинки', 'Настільні ігри', 'М’які іграшки', 'Інше',
+];
+
+int? parseToySalePrice(String value) {
+  final amount = int.tryParse(value.trim(), radix: 10);
+  return amount != null && amount > 0 && amount <= 2147483647 ? amount : null;
+}
+
 class Listing {
   final String id, title, description, category, condition, dealType, city, status;
   final int? price, preferredShelf;
