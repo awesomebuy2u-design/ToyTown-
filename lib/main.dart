@@ -52,9 +52,16 @@ class ToyTownApp extends StatelessWidget {
 class WorldScreen extends StatelessWidget {
   const WorldScreen({super.key});
 
-  Future<void> openOnline(BuildContext context, int tab, {bool shops = false, bool browsing = false}) {
+  Future<void> openOnline(BuildContext context, int tab, {
+    bool shops = false,
+    bool browsing = false,
+    bool startWithExchange = false,
+  }) {
     return Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => hasBackend ? AuthGate(initialTab: tab, shops: shops, browsing: browsing) : const SetupScreen(),
+      builder: (_) => hasBackend
+          ? AuthGate(initialTab: tab, shops: shops, browsing: browsing,
+              startWithExchange: startWithExchange)
+          : const SetupScreen(),
     ));
   }
 
@@ -62,6 +69,7 @@ class WorldScreen extends StatelessWidget {
   Widget build(BuildContext context) => ToyTownWorld(
     client: db,
     openListings: () => openOnline(context, 0, browsing: true),
+    openExchanges: () => openOnline(context, 0, browsing: true, startWithExchange: true),
     openParent: () => openOnline(context, 4),
     openShops: () => openOnline(context, 0, shops: true),
     openMyListings: () => openOnline(context, 1),
@@ -109,9 +117,17 @@ class SetupScreen extends StatelessWidget {
 }
 
 class AuthGate extends StatelessWidget {
-  const AuthGate({super.key, this.initialTab = 0, this.shops = false, this.browsing = false});
+  const AuthGate({
+    super.key,
+    this.initialTab = 0,
+    this.shops = false,
+    this.browsing = false,
+    this.startWithExchange = false,
+    this.exchangeTarget,
+  });
   final int initialTab;
-  final bool shops, browsing;
+  final bool shops, browsing, startWithExchange;
+  final Listing? exchangeTarget;
   @override
   Widget build(BuildContext context) => StreamBuilder<AuthState>(
     stream: db!.auth.onAuthStateChange,
@@ -121,14 +137,21 @@ class AuthGate extends StatelessWidget {
       if (shops) return FamilyShopsScreen(repository: SupabaseFamilyShopsRepository(db!),
         listingBuilder: (item) => ListingCard(item: item, readOnly: true));
       if (browsing) return Scaffold(appBar: AppBar(title: const Text('Ярмарок іграшок')),
-        body: const CatalogScreen(readOnly: true));
+        body: CatalogScreen(readOnly: true, startWithExchange: startWithExchange));
+      final target = exchangeTarget;
       return GuardianPortal(key: ValueKey(session.user.id), account: db!, url: supabaseUrl,
         publishableKey: supabaseAnonKey,
         scopedClient: (token) => SupabaseClient(supabaseUrl, supabaseAnonKey,
           headers: {'x-toytown-guardian': token},
           authOptions: const AuthClientOptions(autoRefreshToken: false),
           accessToken: () async => db!.auth.currentSession?.accessToken),
-        home: (_) => HomeShell(initialTab: initialTab));
+        home: (context) => target == null
+            ? HomeShell(initialTab: initialTab)
+            : ListingDetails(
+                item: target,
+                canContact: true,
+                onClose: GuardianScope.of(context)?.close,
+              ));
     },
   );
 }
@@ -242,8 +265,9 @@ class CatalogScreen extends StatefulWidget {
     this.readOnly = false,
     this.city,
     this.loadListings,
+    this.startWithExchange = false,
   });
-  final bool readOnly;
+  final bool readOnly, startWithExchange;
   final String? city;
   final Future<List<Listing>> Function()? loadListings;
   @override
@@ -254,7 +278,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   late Future<List<Listing>> future;
   final search = TextEditingController();
   String category = 'Усі категорії';
-  String deal = 'Усі формати';
+  late String deal = widget.startWithExchange ? 'Обмін' : 'Усі формати';
   bool sortByPrice = false;
 
   String searchable(String value) => value
@@ -544,6 +568,7 @@ class _ListingCardState extends State<ListingCard> {
         item: widget.item,
         canContact: !widget.showStatus && !widget.readOnly,
         readOnly: widget.readOnly,
+        canRequestExchange: widget.readOnly && !widget.showStatus,
         onDelete: widget.onDelete,
       ),
     ));
@@ -663,11 +688,13 @@ class _SavedListingsScreenState extends State<SavedListingsScreen> {
 }
 
 class ListingDetails extends StatefulWidget {
-  const ListingDetails({super.key, required this.item, required this.canContact, this.readOnly = false, this.onDelete});
+  const ListingDetails({super.key, required this.item, required this.canContact,
+    this.readOnly = false, this.canRequestExchange = false, this.onDelete, this.onClose});
 
   final Listing item;
-  final bool canContact, readOnly;
+  final bool canContact, readOnly, canRequestExchange;
   final Future<void> Function()? onDelete;
+  final VoidCallback? onClose;
 
   @override
   State<ListingDetails> createState() => _ListingDetailsState();
@@ -710,7 +737,14 @@ class _ListingDetailsState extends State<ListingDetails> {
       _ => 'Продаж',
     };
     return Scaffold(
-      appBar: AppBar(title: Text(item.title)),
+      appBar: AppBar(
+        title: Text(item.title),
+        leading: widget.onClose == null ? null : IconButton(
+          tooltip: 'Назад до ярмарку',
+          icon: const Icon(Icons.arrow_back),
+          onPressed: widget.onClose,
+        ),
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),
@@ -755,6 +789,14 @@ class _ListingDetailsState extends State<ListingDetails> {
             Text(item.description, style: text.bodyMedium?.copyWith(height: 1.25)),
             if (!widget.readOnly && GuardianScope.of(context) != null)
               ListingPartnerOffers(client: apiFor(context), listingId: item.id),
+            if (widget.canRequestExchange && item.dealType == 'exchange' && db?.auth.currentUser != null)
+              FilledButton.icon(
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => AuthGate(exchangeTarget: item),
+                )),
+                icon: const Icon(Icons.lock_outline),
+                label: const Text('Дорослим: домовитися про обмін'),
+              ),
             if (widget.canContact && !ownsListing)
               FilledButton.icon(
                 onPressed: () => _startListingChat(context, item),

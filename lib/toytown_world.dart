@@ -15,11 +15,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class ToyTownWorld extends StatefulWidget {
   const ToyTownWorld({super.key, required this.openListings, required this.openParent, this.openShops,
-    this.openMyListings, this.openToyIdea, this.openReview, this.openChats, this.openOwnListing, this.addShelfToy, this.client});
+    this.openExchanges, this.openMyListings, this.openToyIdea, this.openReview, this.openChats, this.openOwnListing, this.addShelfToy, this.client});
   final SupabaseClient? client;
   final VoidCallback openListings;
   final VoidCallback openParent;
-  final VoidCallback? openShops;
+  final VoidCallback? openShops, openExchanges;
   final VoidCallback? openMyListings, openChats;
   final Future<void> Function()? openToyIdea, openReview;
   final Future<void> Function(Listing)? openOwnListing;
@@ -591,6 +591,12 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
               theme: shopTheme, front: shopFront, balloons: decorated, flowers: flowers,
               awning: awning, petName: petName,
               portrait: PetPortrait(kind: petKind, hat: petHat, bow: petBow, outfit: petOutfit)),
+            if (widget.openExchanges != null) FilledButton.tonalIcon(
+              key: const ValueKey('world-open-exchanges'),
+              onPressed: widget.openExchanges,
+              icon: const Icon(Icons.swap_horiz_rounded),
+              label: const Text('Обмін іграшками'),
+            ),
             FilledButton.icon(
               key: const ValueKey('world-open-games'),
               onPressed: () => showTab(3),
