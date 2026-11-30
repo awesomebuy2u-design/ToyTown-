@@ -53,6 +53,7 @@ class Shelves extends ShopShelvesRepository {
 Widget screen(
   Shelves repository, {
   String family = 'f',
+  int refreshVersion = 0,
   Future<void> Function(Listing)? onOpen,
 }) => MaterialApp(
   home: Scaffold(
@@ -61,6 +62,7 @@ Widget screen(
       child: OwnShopShelves(
         repository: repository,
         familyId: family,
+        refreshVersion: refreshVersion,
         onOpen: onOpen,
       ),
     ),
@@ -87,6 +89,24 @@ void main() {
     );
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
+  });
+
+  testWidgets('refresh after review shows the new status and retains the local layout', (tester) async {
+    final repository = Shelves()
+      ..inventoryOverride = [
+        ...inventory,
+        Listing.fromMap({'id': 'P', 'title': 'Потяг', 'status': 'pending'}),
+      ];
+    await tester.pumpWidget(screen(repository));
+    await tester.pumpAndSettle();
+    expect(find.text('Очікує підтвердження'), findsOneWidget);
+    await moveBear(tester);
+    repository.inventoryOverride = [...inventory, toy('P', 'Потяг')];
+    await tester.pumpWidget(screen(repository, refreshVersion: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Очікує підтвердження'), findsNothing);
+    expect(find.text('Потяг'), findsOneWidget);
+    expect(tester.widget<ShelfCabinet>(find.byType(ShelfCabinet)).layout.placements['A'], 1);
   });
 
   testWidgets('refresh removes deleted toys from visible shelves', (tester) async {
@@ -271,7 +291,7 @@ void main() {
       expect(find.byType(ShelfCabinet), findsOneWidget);
       await tester.tap(find.byTooltip('Про ToyTown'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('1.0.34'), findsOneWidget);
+      expect(find.textContaining('1.0.35'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

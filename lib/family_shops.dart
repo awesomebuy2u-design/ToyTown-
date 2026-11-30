@@ -191,7 +191,7 @@ class _FamilyShopScreenState extends State<FamilyShopScreen> {
           if (!loading && error == null && items.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 24),
             child: Text('Зараз у цій крамничці немає опублікованих іграшок. Оновіть список або поверніться до інших крамничок.')),
           if (items.isNotEmpty) ExpansionTile(title: const Text('Оголошення списком'), children: [
-            for (final item in items) Padding(padding: const EdgeInsets.only(top: 12),
+            for (final item in items) Padding(padding: const EdgeInsets.only(top: 4),
               child: KeyedSubtree(key: ValueKey('shop-listing-${item.id}'), child: widget.listingBuilder(item))),
           ]),
           if (loadingMore) const Center(child: CircularProgressIndicator()),
