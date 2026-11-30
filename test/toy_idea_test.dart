@@ -8,6 +8,28 @@ import 'package:toytown/main.dart';
 import 'package:toytown/toy_idea.dart';
 
 void main() {
+  testWidgets('submitted idea links straight to parent review', (tester) async {
+    SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
+    var reviews = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: ToyIdeaScreen(
+        isSignedIn: () => true,
+        signIn: () async {},
+        openListing: (_) async => true,
+        openReview: () async { reviews++; },
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('toy-idea-title')), 'Потяг');
+    final next = find.text('До оголошення');
+    await tester.scrollUntilVisible(next, 180, scrollable: find.byType(Scrollable).first);
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(find.text('Оголошення очікує на схвалення дорослого.'), findsOneWidget);
+    await tester.tap(find.text('Відкрити батьківську перевірку'));
+    expect(reviews, 1);
+  });
+
   testWidgets(
     'legacy and new drafts coexist and the chosen one prefills a listing',
     (tester) async {

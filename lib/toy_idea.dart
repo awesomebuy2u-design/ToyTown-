@@ -72,11 +72,13 @@ class ToyIdeaScreen extends StatefulWidget {
     required this.isSignedIn,
     required this.signIn,
     required this.openListing,
+    this.openReview,
   });
 
   final bool Function() isSignedIn;
   final Future<void> Function() signIn;
   final Future<bool> Function(ToyIdea) openListing;
+  final Future<void> Function()? openReview;
 
   @override
   State<ToyIdeaScreen> createState() => _ToyIdeaScreenState();
@@ -97,6 +99,7 @@ class _ToyIdeaScreenState extends State<ToyIdeaScreen> {
   ToyIdeaCondition _condition = ToyIdeaCondition.used;
   bool _loading = true;
   bool _busy = false;
+  bool _submitted = false;
   String? _message;
 
   @override
@@ -132,6 +135,7 @@ class _ToyIdeaScreenState extends State<ToyIdeaScreen> {
     _condition = idea?.condition ?? ToyIdeaCondition.used;
     _format = idea?.format ?? ToyIdeaFormat.gift;
     _message = null;
+    _submitted = false;
   }
 
   Future<void> _store(List<ToyIdea> ideas) => _storage.setString(
@@ -174,6 +178,7 @@ class _ToyIdeaScreenState extends State<ToyIdeaScreen> {
     setState(() {
       _busy = true;
       _message = null;
+      _submitted = false;
     });
     try {
       await _store(updated);
@@ -187,7 +192,10 @@ class _ToyIdeaScreenState extends State<ToyIdeaScreen> {
         } else if (await widget.openListing(idea)) {
           if (!mounted) return;
           await _remove(index);
-          if (mounted) _message = 'Оголошення очікує на схвалення дорослого.';
+          if (mounted) {
+            _submitted = true;
+            _scroll.jumpTo(0);
+          }
         }
       }
     } catch (_) {
@@ -257,6 +265,16 @@ class _ToyIdeaScreenState extends State<ToyIdeaScreen> {
               controller: _scroll,
               padding: const EdgeInsets.all(20),
               children: [
+                if (_submitted) ...[
+                  const Text('Оголошення очікує на схвалення дорослого.'),
+                  if (widget.openReview != null)
+                    TextButton.icon(
+                      onPressed: _busy ? null : widget.openReview,
+                      icon: const Icon(Icons.fact_check_outlined),
+                      label: const Text('Відкрити батьківську перевірку'),
+                    ),
+                  const SizedBox(height: 12),
+                ],
                 const Text(
                   'Запиши назву іграшки й обери, що хочеш із нею зробити.',
                 ),

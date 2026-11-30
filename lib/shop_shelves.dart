@@ -557,9 +557,11 @@ class OwnShopShelves extends StatefulWidget {
     this.onManage,
     this.onAdd,
     this.demo = false,
+    this.refreshVersion = 0,
   });
   final ShopShelvesRepository? repository;
   final String? familyId;
+  final int refreshVersion;
   final String theme, front;
   final bool balloons, flowers, awning, demo;
   final Future<void> Function(Listing)? onOpen;
@@ -576,6 +578,7 @@ class _OwnShopShelvesState extends State<OwnShopShelves> {
   ShopShelfLayout layout = const ShopShelfLayout();
   bool loading = false, busy = false, dirty = false, preview = false;
   bool hasInventory = false;
+  bool refreshAfterSave = false;
   String? error, saved;
   String? loadedScope;
   int generation = 0;
@@ -593,7 +596,16 @@ class _OwnShopShelvesState extends State<OwnShopShelves> {
   @override
   void didUpdateWidget(covariant OwnShopShelves old) {
     super.didUpdateWidget(old);
-    if (loadedScope != currentScope) load();
+    if (loadedScope != currentScope) {
+      refreshAfterSave = false;
+      load();
+    } else if (old.refreshVersion != widget.refreshVersion) {
+      if (busy) {
+        refreshAfterSave = true;
+      } else {
+        load();
+      }
+    }
   }
 
   @override
@@ -630,6 +642,7 @@ class _OwnShopShelvesState extends State<OwnShopShelves> {
         widget.repository!.toys(widget.familyId!),
         widget.repository!.load(widget.familyId!),
       ]);
+      await draftWrite;
       final draft = await storage.getString(key);
       if (!mounted || ticket != generation) return;
       final toys = values.first as List<Listing>;
@@ -723,7 +736,13 @@ class _OwnShopShelvesState extends State<OwnShopShelves> {
               'Не вдалося зберегти полички. Чернетка залишилася на цьому пристрої. Спробуйте ще раз.',
         );
     } finally {
-      if (mounted && ticket == generation) setState(() => busy = false);
+      if (mounted && ticket == generation) {
+        setState(() => busy = false);
+        if (refreshAfterSave) {
+          refreshAfterSave = false;
+          await load();
+        }
+      }
     }
   }
 

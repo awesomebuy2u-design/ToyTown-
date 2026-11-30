@@ -15,12 +15,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class ToyTownWorld extends StatefulWidget {
   const ToyTownWorld({super.key, required this.openListings, required this.openParent, this.openShops,
-    this.openMyListings, this.openToyIdea, this.openChats, this.openOwnListing, this.addShelfToy, this.client});
+    this.openMyListings, this.openToyIdea, this.openReview, this.openChats, this.openOwnListing, this.addShelfToy, this.client});
   final SupabaseClient? client;
   final VoidCallback openListings;
   final VoidCallback openParent;
   final VoidCallback? openShops;
-  final VoidCallback? openMyListings, openToyIdea, openChats;
+  final VoidCallback? openMyListings, openChats;
+  final Future<void> Function()? openToyIdea, openReview;
   final Future<void> Function(Listing)? openOwnListing;
   final Future<void> Function(int)? addShelfToy;
 
@@ -50,6 +51,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
   String shopTheme = 'mint', shopFront = 'classic', lastActivity = 'stroke';
   bool gameOpen = false;
   int reaction = 0;
+  int shelfRefresh = 0;
   PetRoom petRoom = PetRoom.garden;
   bool roomReady = false;
 
@@ -548,6 +550,11 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     ),
   );
 
+  Future<void> openShopFlow(Future<void> Function() open) async {
+    await open();
+    if (mounted) setState(() => shelfRefresh++);
+  }
+
   void showTab(int index) {
     if (index == tab) return;
     setState(() => tab = index);
@@ -681,9 +688,14 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
             const SizedBox(height:12),
             if (widget.openToyIdea != null) FilledButton.tonalIcon(
               key: const ValueKey('shop-prepare-toy'),
-              onPressed: widget.openToyIdea,
+              onPressed: () => openShopFlow(widget.openToyIdea!),
               icon: const Icon(Icons.toys_outlined),
               label: const Text('Підготувати іграшку'),
+            ),
+            if (online && familyId != null && widget.openReview != null) TextButton.icon(
+              onPressed: () => openShopFlow(widget.openReview!),
+              icon: const Icon(Icons.fact_check_outlined),
+              label: const Text('На батьківській перевірці'),
             ),
             if (widget.openMyListings != null) FilledButton.icon(
               key: const ValueKey('shop-manage-listings'), onPressed: widget.openMyListings,
@@ -693,7 +705,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
             const SizedBox(height: 12),
             OwnShopShelves(key: ValueKey('shelves-$accountId-$familyId'),
               repository: online && familyId != null ? SupabaseShopShelvesRepository(widget.client!) : null,
-              familyId: familyId, demo: !online, theme: shopTheme, front: shopFront,
+              familyId: familyId, refreshVersion: shelfRefresh, demo: !online, theme: shopTheme, front: shopFront,
               balloons: decorated, flowers: flowers, awning: awning,
               onOpen: widget.openOwnListing, onManage: widget.openMyListings, onAdd: widget.addShelfToy),
             const SizedBox(height:12),

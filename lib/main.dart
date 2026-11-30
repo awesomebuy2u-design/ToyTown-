@@ -64,10 +64,12 @@ class WorldScreen extends StatelessWidget {
     openParent: () => openOnline(context, 4),
     openShops: () => openOnline(context, 0, shops: true),
     openMyListings: () => openOnline(context, 1),
+    openReview: () => openOnline(context, 2),
     openToyIdea: () => Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (ideaContext) => ToyIdeaScreen(
         isSignedIn: () => db?.auth.currentUser != null,
         signIn: () => openOnline(ideaContext, 4),
+        openReview: () => openOnline(ideaContext, 2),
         openListing: (idea) async => await Navigator.of(ideaContext).push<bool>(
           MaterialPageRoute(builder: (_) => AddListingScreen(initialIdea: idea)),
         ) == true,
