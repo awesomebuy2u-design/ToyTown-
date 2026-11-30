@@ -313,8 +313,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
         ])),
         Expanded(child: RefreshIndicator(onRefresh: refresh, child: items.isEmpty
           ? ListView(children: const [SizedBox(height: 70), EmptyState(icon: Icons.search_off, title: 'Нічого не знайдено', subtitle: 'Змініть пошуковий запит або фільтри.')])
-          : ListView.separated(padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), itemCount: items.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
+          : ListView.separated(padding: const EdgeInsets.fromLTRB(12, 4, 12, 12), itemCount: items.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 4),
               itemBuilder: (_, i) => ListingCard(key: ValueKey(items[i].id), item: items[i], readOnly: widget.readOnly, onChanged: refresh)))),
       ]);
     },
@@ -350,11 +350,10 @@ class _MyShopScreenState extends State<MyShopScreen> {
       if (!snap.hasData) return const Center(child: CircularProgressIndicator());
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 4), child: Text('Мої оголошення', style: Theme.of(context).textTheme.titleLarge)),
-        const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('Керуйте іграшками родини. Кнопка видалення є на картці та всередині оголошення.')),
         Expanded(child: RefreshIndicator(onRefresh: refresh, child: snap.data!.isEmpty
         ? ListView(children: const [SizedBox(height: 120), EmptyState(icon: Icons.add_box_outlined, title: 'Ваша крамничка порожня', subtitle: 'Додайте першу іграшку — вона з’явиться після батьківського підтвердження.')])
-        : ListView.separated(padding: const EdgeInsets.all(16), itemCount: snap.data!.length,
-          separatorBuilder: (_, __) => const SizedBox(height: 10), itemBuilder: (_, i) {
+        : ListView.separated(padding: const EdgeInsets.all(12), itemCount: snap.data!.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 4), itemBuilder: (_, i) {
             final item = snap.data![i];
             return ListingCard(key: ValueKey(item.id), item: item, showStatus: true,
               onDelete: () => deleteListing(item.id), onChanged: refresh);
@@ -403,26 +402,72 @@ class _ListingCardState extends State<ListingCard> {
   }
   @override
   Widget build(BuildContext context) {
-    final item = widget.item; final showStatus = widget.showStatus;
-    return Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [const Icon(Icons.toys, color: Color(0xFF6C63D9)), const SizedBox(width: 8), Expanded(child: Text(item.title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17))), if (showStatus) StatusChip(status: item.status), if (!showStatus && !widget.readOnly) IconButton(tooltip: saved ? 'Прибрати зі збереженого' : 'Зберегти', onPressed: saving ? null : _toggleSaved, icon: Icon(saved ? Icons.bookmark : Icons.bookmark_border, color: saved ? const Color(0xFF6C63D9) : null))]),
-      if (showStatus && widget.onDelete != null) ContentDeleteButton(
-        key: ValueKey('delete-listing-${item.id}'), kind: DeletableContent.listing, onDelete: widget.onDelete!),
-      const SizedBox(height: 8), Text(item.description),
-      const SizedBox(height: 10),
-      Wrap(spacing: 8, children: [Chip(label: Text(item.category)), Chip(label: Text(item.city)), Chip(label: Text(item.dealType == 'gift' ? 'Дарують' : item.dealType == 'exchange' ? 'Обмін' : 'Продаж'))]),
-      TextButton.icon(
-        onPressed: () async {
-          final deleted = await Navigator.of(context).push<bool>(MaterialPageRoute<bool>(
-            builder: (_) => ListingDetails(item: item, canContact: !showStatus && !widget.readOnly, readOnly: widget.readOnly, onDelete: widget.onDelete),
-          ));
-          if (deleted == true && context.mounted) await widget.onChanged?.call();
-        },
-        icon: const Icon(Icons.open_in_new),
-        label: const Text('Переглянути оголошення'),
+    final item = widget.item;
+    final showStatus = widget.showStatus;
+    final canContact = !showStatus && !widget.readOnly;
+    final text = Theme.of(context).textTheme;
+    final format = switch (item.dealType) {
+      'gift' => 'Дарують',
+      'exchange' => 'Обмін',
+      _ => item.price == null ? 'Продаж' : '${item.price} грн',
+    };
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              const Icon(Icons.toys, size: 20, color: Color(0xFF6C63D9)),
+              const SizedBox(width: 8),
+              Expanded(child: Text(
+                item.title,
+                style: text.titleMedium?.copyWith(fontWeight: FontWeight.bold, height: 1.2),
+              )),
+              if (canContact) IconButton(
+                tooltip: saved ? 'Прибрати зі збереженого' : 'Зберегти',
+                onPressed: saving ? null : _toggleSaved,
+                icon: Icon(saved ? Icons.bookmark : Icons.bookmark_border,
+                  color: saved ? const Color(0xFF6C63D9) : null),
+              ),
+            ]),
+            const SizedBox(height: 4),
+            Text(
+              [format, item.city, item.category].where((value) => value.isNotEmpty).join(' · '),
+              style: text.bodySmall?.copyWith(fontWeight: FontWeight.w600, height: 1.2),
+            ),
+            if (showStatus) StatusChip(status: item.status),
+            if (item.description.trim().isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(item.description, maxLines: 3, overflow: TextOverflow.ellipsis,
+                style: text.bodyMedium?.copyWith(height: 1.2)),
+            ],
+            Wrap(spacing: 4, children: [
+              TextButton(
+                onPressed: () async {
+                  final deleted = await Navigator.of(context).push<bool>(MaterialPageRoute<bool>(
+                    builder: (_) => ListingDetails(item: item, canContact: canContact,
+                      readOnly: widget.readOnly, onDelete: widget.onDelete),
+                  ));
+                  if (deleted == true && context.mounted) await widget.onChanged?.call();
+                },
+                child: const Text('Переглянути оголошення'),
+              ),
+              if (canContact) TextButton(
+                onPressed: () => _startListingChat(context, item),
+                child: const Text('Написати родині'),
+              ),
+              if (showStatus && widget.onDelete != null) ContentDeleteButton(
+                key: ValueKey('delete-listing-${item.id}'),
+                kind: DeletableContent.listing,
+                onDelete: widget.onDelete!,
+              ),
+            ]),
+          ],
+        ),
       ),
-      if (!showStatus && !widget.readOnly) Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>_startListingChat(context,item),icon:const Icon(Icons.chat_bubble_outline),label:const Text('Написати родині'))),
-    ])));
+    );
   }
 }
 
@@ -452,7 +497,7 @@ class _SavedListingsScreenState extends State<SavedListingsScreen> {
       if (!snap.hasData) return const Center(child: CircularProgressIndicator());
       return RefreshIndicator(onRefresh: refresh, child: snap.data!.isEmpty
         ? ListView(children: const [SizedBox(height: 90), EmptyState(icon: Icons.bookmark_border, title: 'Поки нічого не збережено', subtitle: 'Натискайте значок закладки в каталозі, щоб повернутися до оголошення пізніше.')])
-        : ListView.separated(padding: const EdgeInsets.all(16), itemCount: snap.data!.length, separatorBuilder: (_, __) => const SizedBox(height: 10), itemBuilder: (_, i) => ListingCard(key: ValueKey(snap.data![i].id), item: snap.data![i], onUnsaved: refresh, onChanged: refresh)));
+        : ListView.separated(padding: const EdgeInsets.all(12), itemCount: snap.data!.length, separatorBuilder: (_, __) => const SizedBox(height: 4), itemBuilder: (_, i) => ListingCard(key: ValueKey(snap.data![i].id), item: snap.data![i], onUnsaved: refresh, onChanged: refresh)));
     }));
 }
 
@@ -497,6 +542,7 @@ class _ListingDetailsState extends State<ListingDetails> {
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
+    final text = Theme.of(context).textTheme;
     final format = switch (item.dealType) {
       'gift' => 'Дарують',
       'exchange' => 'Обмін',
@@ -536,13 +582,16 @@ class _ListingDetailsState extends State<ListingDetails> {
               )
             else
               const Text('Фото не додано'),
-            const SizedBox(height: 16),
-            Text(item.title, style: Theme.of(context).textTheme.headlineSmall),
-            Text([item.category, item.city, format].join(' · ')),
-            if (item.dealType == 'sale' && item.price != null)
-              Text('${item.price} грн'),
-            const SizedBox(height: 12),
-            Text(item.description),
+            const SizedBox(height: 10),
+            Text(item.title, style: text.headlineSmall?.copyWith(height: 1.2)),
+            const SizedBox(height: 4),
+            Text([
+              if (item.dealType == 'sale' && item.price != null) '${item.price} грн' else format,
+              if (item.city.isNotEmpty) item.city,
+              if (item.category.isNotEmpty) item.category,
+            ].join(' · '), style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600, height: 1.2)),
+            const SizedBox(height: 8),
+            Text(item.description, style: text.bodyMedium?.copyWith(height: 1.25)),
             if (!widget.readOnly && GuardianScope.of(context) != null)
               ListingPartnerOffers(client: apiFor(context), listingId: item.id),
             if (widget.canContact && !ownsListing)
@@ -840,12 +889,24 @@ class _ModerationScreenState extends State<ModerationScreen> {
       if (!snap.hasData) return const Center(child: CircularProgressIndicator());
       if (snap.data!.isEmpty) return const EmptyState(icon: Icons.verified_user, title: 'Немає оголошень на перевірці', subtitle: 'Нові оголошення родини з’являться тут перед публікацією.');
       return RefreshIndicator(onRefresh: () async => setState(() { future = loadPending(); }), child: ListView.separated(
-        padding: const EdgeInsets.all(16), itemCount: snap.data!.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 12),
+        padding: const EdgeInsets.all(12), itemCount: snap.data!.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 4),
         itemBuilder: (context, i) {
           final item = snap.data![i];
-          return Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(item['title'] ?? '', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+          final text = Theme.of(context).textTheme;
+          return Card(margin: EdgeInsets.zero, child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(item['title'] ?? '', style: text.titleMedium?.copyWith(fontWeight: FontWeight.bold, height: 1.2)),
+            const SizedBox(height: 4),
+            Text([
+              switch (item['deal_type']) {
+                'sale' => item['price'] == null ? 'Продаж' : 'Продаж · ${item['price']} грн',
+                'exchange' => 'Обмін',
+                _ => 'Дарування',
+              },
+              if (item['city'] case final String city when city.isNotEmpty) city,
+              item['category'] ?? 'Інше',
+              item['condition'] == 'new' ? 'Нова' : 'Вживана',
+            ].join(' · '), style: text.bodySmall?.copyWith(fontWeight: FontWeight.w600, height: 1.2)),
             if (item['photo_path'] is String && (item['photo_path'] as String).isNotEmpty)
               FutureBuilder<String>(
                 future: apiFor(context).storage.from('listing-images').createSignedUrl(item['photo_path'] as String, 60),
@@ -854,20 +915,12 @@ class _ModerationScreenState extends State<ModerationScreen> {
                       errorBuilder: (_, __, ___) => const Text('Фото не завантажилося.'))
                   : Text(photo.hasError ? 'Фото недоступне.' : 'Завантаження фото…'),
               ),
-            const SizedBox(height: 6), Text(item['description'] ?? ''),
+            const SizedBox(height: 6),
+            Text(item['description'] ?? '', style: text.bodyMedium?.copyWith(height: 1.2)),
             const SizedBox(height: 8),
-            Wrap(spacing: 8, runSpacing: 4, children: [
-              Chip(label: Text(item['category'] ?? 'Інше')),
-              Chip(label: Text(item['city'] ?? '')),
-              Chip(label: Text(item['condition'] == 'new' ? 'Нова' : 'Вживана')),
-              Chip(label: Text(switch (item['deal_type']) {
-                'sale' => item['price'] == null ? 'Продаж' : 'Продаж · ${item['price']} грн',
-                'exchange' => 'Обмін',
-                _ => 'Дарування',
-              })),
-            ]),
-            const SizedBox(height: 8), const Text('Переконайтеся, що опис і фото не містять персональних даних дитини або домашньої адреси.', style: TextStyle(fontSize: 12, color: Colors.black54)),
-            const SizedBox(height: 12), Row(children: [Expanded(child: OutlinedButton(onPressed: busy ? null : () => decide(item, false), child: const Text('Відхилити'))), const SizedBox(width: 10), Expanded(child: FilledButton(onPressed: busy ? null : () => decide(item, true), child: const Text('Опублікувати')))]),
+            Text('Перевірте, чи немає в описі або на фото персональних даних дитини чи домашньої адреси.',
+              style: text.bodySmall?.copyWith(height: 1.2)),
+            const SizedBox(height: 4), Row(children: [Expanded(child: OutlinedButton(onPressed: busy ? null : () => decide(item, false), child: const Text('Відхилити'))), const SizedBox(width: 10), Expanded(child: FilledButton(onPressed: busy ? null : () => decide(item, true), child: const Text('Опублікувати')))]),
           ])));
         },
       ));
