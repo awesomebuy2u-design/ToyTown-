@@ -52,6 +52,39 @@ void main() {
         lessThan(tester.getTopLeft(find.text('М’який заєць')).dy));
   });
 
+  testWidgets('exchange search hands the selected listing to the adult', (tester) async {
+    final exchange = Listing.fromMap({
+      'id': 'exchange',
+      'title': 'Іграшковий потяг',
+      'deal_type': 'exchange',
+    });
+    final gift = Listing.fromMap({
+      'id': 'gift',
+      'title': 'Кубики',
+      'deal_type': 'gift',
+    });
+    Listing? selection;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: CatalogScreen(
+          readOnly: true,
+          exchangeOnly: true,
+          loadListings: () async => [exchange, gift],
+          onGuardianContact: (_, item) => selection = item,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Знайдено: 1'), findsOneWidget);
+    expect(find.text('Кубики'), findsNothing);
+    await tester.tap(find.text('Переглянути оголошення'));
+    await tester.pumpAndSettle();
+    expect(find.text('Написати родині'), findsNothing);
+    await tester.tap(find.text('Покликати дорослого'));
+    expect(selection, same(exchange));
+  });
+
   testWidgets('failed catalog load can be retried', (tester) async {
     var attempts = 0;
     await tester.pumpWidget(MaterialApp(
