@@ -53,7 +53,7 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
   final storage = SharedPreferencesAsync();
   final positions = {for (final piece in _Piece.values) piece: piece.start};
   final stage = GlobalKey();
-  static Future<void> writes = Future.value();
+  static Future<void>? pendingWrite;
   _Walls walls = _Walls.mint;
   _Piece? selected;
   bool ready = false;
@@ -80,7 +80,7 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
 
   Future<void> restore() async {
     try {
-      await writes;
+      await pendingWrite;
       final raw = await storage.getString(storageKey);
       if (raw != null) {
         final data = jsonDecode(raw);
@@ -124,14 +124,20 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
       for (final entry in positions.entries)
         entry.key.name: [entry.value.dx, entry.value.dy],
     });
-    writes = writes.then((_) async {
+    final previous = pendingWrite;
+    late final Future<void> write;
+    write = Future<void>.microtask(() async {
       try {
+        await previous;
         await storage.setString(storageKey, snapshot);
         if (mounted && saveFailed) setState(() => saveFailed = false);
       } catch (_) {
         if (mounted) setState(() => saveFailed = true);
+      } finally {
+        if (identical(pendingWrite, write)) pendingWrite = null;
       }
     });
+    pendingWrite = write;
   }
 
   void place(_Piece piece, Offset position) {
