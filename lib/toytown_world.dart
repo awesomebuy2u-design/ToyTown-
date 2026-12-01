@@ -565,7 +565,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     if (mounted) setState(() => shelfRefresh++);
   }
 
-  Widget questPet(bool medal) => PetPortrait(
+  PetPortrait questPet(bool medal) => PetPortrait(
     kind: petKind, hat: petHat, bow: petBow, outfit: petOutfit, medal: medal,
   );
 
