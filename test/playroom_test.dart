@@ -137,9 +137,13 @@ void main() {
       await tap(find.byKey(ValueKey('sort-${baskets[toyName]}')));
     }
     await tap(find.text('До журналу'));
-    expect(find.text('Касети: 1 із 4'), findsOneWidget);
     await tap(find.text('Касета «Майстер порядку»'));
     expect(find.byType(AlertDialog), findsOneWidget);
+    await tap(find.text('До колекції'));
+    final progress = find.text('Касети: 1 із 4');
+    await tester.scrollUntilVisible(progress, -160);
+    await tester.pumpAndSettle();
+    expect(progress, findsOneWidget);
   });
 
   testWidgets('play mode reacts and remembers the room objects offline',
