@@ -106,7 +106,10 @@ void main() {
     await tester.pumpAndSettle();
 
     Future<void> tap(Finder target) async {
-      await tester.ensureVisible(target);
+      if (target.hitTestable().evaluate().isEmpty) {
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+      }
       await tester.tap(target);
       await tester.pumpAndSettle();
     }
@@ -225,7 +228,10 @@ void main() {
     final medal = find
         .byWidgetPredicate((widget) => widget is PetPortrait && widget.medal);
     Future<void> open(Finder where) async {
-      await tester.ensureVisible(where);
+      if (where.hitTestable().evaluate().isEmpty) {
+        await tester.ensureVisible(where);
+        await tester.pumpAndSettle();
+      }
       await tester.tap(where);
       await tester.pumpAndSettle();
     }
@@ -271,7 +277,10 @@ void main() {
     );
 
     Future<void> tap(Finder target) async {
-      await tester.ensureVisible(target);
+      if (target.hitTestable().evaluate().isEmpty) {
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+      }
       await tester.tap(target);
       await tester.pumpAndSettle();
     }
