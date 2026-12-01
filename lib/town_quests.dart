@@ -161,6 +161,13 @@ class TownQuestScreen extends StatelessWidget {
               onPressed: () => Navigator.pop(context),
               child: const Text('До колекції'),
             ),
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(context);
+                startQuest(quest);
+              },
+              child: const Text('Зіграти ще раз'),
+            ),
           ],
         ),
       );

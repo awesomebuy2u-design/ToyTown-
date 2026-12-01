@@ -305,12 +305,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(park, findsOneWidget);
 
-    await tap(park);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    final parkOnMap = find.byKey(const ValueKey('village-door-park'));
+    await tester.scrollUntilVisible(parkOnMap, 160);
+    await tap(parkOnMap);
     for (final name in ['leaf', 'sun', 'moon']) {
       await tap(lantern(name));
     }
     expect(find.text('Стежку освітлено!'), findsOneWidget);
-    await tap(find.text('До журналу'));
+    await tap(find.text('До містечка'));
+    expect(parkOnMap, findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
@@ -323,5 +328,13 @@ void main() {
     await tester.scrollUntilVisible(cassette, 160);
     await tap(cassette);
     expect(find.byType(AlertDialog), findsOneWidget);
+    await tap(find.text('Зіграти ще раз'));
+    expect(find.text('Засвічено: 0 із 3'), findsOneWidget);
+    for (final name in ['leaf', 'sun', 'moon']) {
+      await tap(lantern(name));
+    }
+    await tap(find.text('До журналу'));
+    await tester.scrollUntilVisible(find.text('Касети: 4 із 4'), -160);
+    expect(find.text('Касети: 4 із 4'), findsOneWidget);
   });
 }
