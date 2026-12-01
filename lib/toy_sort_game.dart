@@ -21,8 +21,13 @@ const _toys = [
 ];
 
 class ToySortGame extends StatefulWidget {
-  const ToySortGame({super.key, this.onFinish});
+  const ToySortGame({
+    super.key,
+    this.onFinish,
+    this.returnLabel = 'На галявину',
+  });
   final VoidCallback? onFinish;
+  final String returnLabel;
 
   @override
   State<ToySortGame> createState() => _ToySortGameState();
@@ -137,7 +142,7 @@ class _ToySortGameState extends State<ToySortGame> {
                   ),
                   TextButton(
                     onPressed: () => Navigator.pop(context),
-                    child: const Text('На галявину'),
+                    child: Text(widget.returnLabel),
                   ),
                 ],
               ],

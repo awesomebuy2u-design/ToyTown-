@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:toytown/app_version.dart';
 import 'package:toytown/listing.dart';
 import 'package:toytown/main.dart';
 import 'package:toytown/shop_shelves.dart';
@@ -291,7 +292,7 @@ void main() {
       expect(find.byType(ShelfCabinet), findsOneWidget);
       await tester.tap(find.byTooltip('Про ToyTown'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('1.0.47'), findsOneWidget);
+      expect(find.textContaining(toyTownVersion), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
