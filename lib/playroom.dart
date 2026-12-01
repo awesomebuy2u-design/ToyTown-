@@ -40,8 +40,9 @@ enum _RoomToy {
 }
 
 class PlayroomScreen extends StatefulWidget {
-  const PlayroomScreen({super.key, required this.pet});
+  const PlayroomScreen({super.key, required this.pet, this.onPlayWithToy});
   final Widget pet;
+  final VoidCallback? onPlayWithToy;
 
   @override
   State<PlayroomScreen> createState() => _PlayroomScreenState();
@@ -296,6 +297,7 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
           ? 'Улюбленець грається з іграшкою!'
           : 'Іграшка знову на килимку.';
     });
+    if (toyNearPet) widget.onPlayWithToy?.call();
   }
 
   Widget carpetToy(_RoomToy item, Size size) {

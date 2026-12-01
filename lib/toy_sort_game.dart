@@ -21,7 +21,8 @@ const _toys = [
 ];
 
 class ToySortGame extends StatefulWidget {
-  const ToySortGame({super.key});
+  const ToySortGame({super.key, this.onFinish});
+  final VoidCallback? onFinish;
 
   @override
   State<ToySortGame> createState() => _ToySortGameState();
@@ -38,6 +39,7 @@ class _ToySortGameState extends State<ToySortGame> {
       _tryAgain = basket != _round[_sorted].$3;
       if (!_tryAgain) _sorted++;
     });
+    if (_sorted == _round.length) widget.onFinish?.call();
   }
 
   void _restart() {
