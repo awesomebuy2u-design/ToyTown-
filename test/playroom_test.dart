@@ -160,6 +160,8 @@ void main() {
         InMemorySharedPreferencesAsync.withData({
       for (final quest in TownQuest.values) quest.storageKey: true,
     });
+    await tester.binding.setSurfaceSize(const Size(360, 700));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final app = MaterialApp(
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(disableAnimations: true),
@@ -184,7 +186,9 @@ void main() {
     expect(medal, findsNothing);
     await open(find.text('Вдягнути медаль героя'));
     expect(medal, findsOneWidget);
-    await tester.pageBack();
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(app);
     await tester.pumpAndSettle();
     await open(room);
     expect(medal, findsOneWidget);
