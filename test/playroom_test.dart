@@ -68,7 +68,7 @@ void main() {
     await tester.ensureVisible(quests);
     await tester.tap(quests);
     await tester.pumpAndSettle();
-    expect(find.text('Касети: 0 із 3'), findsOneWidget);
+    expect(find.text('Касети: 0 із 4'), findsOneWidget);
     await tester.tap(find.text('До кімнати'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Грати'));
@@ -81,7 +81,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Касети: 1 із 3'), findsOneWidget);
+    expect(find.text('Касети: 1 із 4'), findsOneWidget);
     expect(find.text('Дослідник'), findsOneWidget);
     expect(find.byKey(const ValueKey('quest-medal-toggle')), findsNothing);
     await tester.tap(find.text('Касета «Весела гра»'));
@@ -106,7 +106,10 @@ void main() {
     await tester.pumpAndSettle();
 
     Future<void> tap(Finder target) async {
-      await tester.ensureVisible(target);
+      if (target.hitTestable().evaluate().isEmpty) {
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+      }
       await tester.tap(target);
       await tester.pumpAndSettle();
     }
@@ -116,7 +119,7 @@ void main() {
     expect(find.byType(PetMemoryGame), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Касети: 0 із 3'), findsOneWidget);
+    expect(find.text('Касети: 0 із 4'), findsOneWidget);
 
     await tap(find.text('Розкласти іграшки'));
     expect(find.byType(ToySortGame), findsOneWidget);
@@ -134,9 +137,13 @@ void main() {
       await tap(find.byKey(ValueKey('sort-${baskets[toyName]}')));
     }
     await tap(find.text('До журналу'));
-    expect(find.text('Касети: 1 із 3'), findsOneWidget);
     await tap(find.text('Касета «Майстер порядку»'));
     expect(find.byType(AlertDialog), findsOneWidget);
+    await tap(find.text('До колекції'));
+    final progress = find.text('Касети: 1 із 4');
+    await tester.scrollUntilVisible(progress, -160);
+    await tester.pumpAndSettle();
+    expect(progress, findsOneWidget);
   });
 
   testWidgets('play mode reacts and remembers the room objects offline',
@@ -205,11 +212,11 @@ void main() {
     expect(find.byIcon(Icons.local_florist_rounded), findsNothing);
   });
 
-  testWidgets('existing cassette collection unlocks an offline wearable medal',
+  testWidgets('the original cassette collection still unlocks the medal',
       (tester) async {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.withData({
-      for (final quest in TownQuest.values) quest.storageKey: true,
+      for (final quest in TownQuest.medalQuests) quest.storageKey: true,
     });
     await tester.binding.setSurfaceSize(const Size(360, 700));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -225,7 +232,10 @@ void main() {
     final medal = find
         .byWidgetPredicate((widget) => widget is PetPortrait && widget.medal);
     Future<void> open(Finder where) async {
-      await tester.ensureVisible(where);
+      if (where.hitTestable().evaluate().isEmpty) {
+        await tester.ensureVisible(where);
+        await tester.pumpAndSettle();
+      }
       await tester.tap(where);
       await tester.pumpAndSettle();
     }
@@ -233,7 +243,7 @@ void main() {
     await tester.pumpWidget(app);
     await tester.pumpAndSettle();
     await open(journal);
-    expect(find.text('Касети: 3 із 3'), findsOneWidget);
+    expect(find.text('Касети: 3 із 4'), findsOneWidget);
     expect(medal, findsNothing);
     await open(find.text('Вдягнути медаль героя'));
     expect(medal, findsOneWidget);
@@ -252,5 +262,66 @@ void main() {
     expect(medal, findsOneWidget);
     await open(find.text('Зняти медаль'));
     expect(medal, findsNothing);
+  });
+
+  testWidgets('the park awards and restores the fourth cassette after all lights',
+      (tester) async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.withData({
+      for (final quest in TownQuest.medalQuests) quest.storageKey: true,
+    });
+    await tester.binding.setSurfaceSize(const Size(360, 700));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final app = MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: true),
+        child: child!,
+      ),
+      home: ToyTownWorld(openListings: () {}, openParent: () {}),
+    );
+
+    Future<void> tap(Finder target) async {
+      if (target.hitTestable().evaluate().isEmpty) {
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    final journal = find.byKey(const ValueKey('world-open-quests'));
+    final park = find.text('До вечірнього парку');
+    Finder lantern(String name) => find.byKey(ValueKey('park-lantern-$name'));
+
+    await tester.pumpWidget(app);
+    await tester.pumpAndSettle();
+    await tap(journal);
+    await tester.scrollUntilVisible(park, 160);
+    await tap(park);
+    await tap(lantern('moon'));
+    expect(find.text('Наступний ліхтарик — Листок.'), findsOneWidget);
+    await tap(lantern('leaf'));
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(park, findsOneWidget);
+
+    await tap(park);
+    for (final name in ['leaf', 'sun', 'moon']) {
+      await tap(lantern(name));
+    }
+    expect(find.text('Стежку освітлено!'), findsOneWidget);
+    await tap(find.text('До журналу'));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(app);
+    await tester.pumpAndSettle();
+    await tap(journal);
+    expect(find.text('Касети: 4 із 4'), findsOneWidget);
+    expect(find.text('Провідник містечка'), findsOneWidget);
+    final cassette = find.text('Касета «Світла стежка»');
+    await tester.scrollUntilVisible(cassette, 160);
+    await tap(cassette);
+    expect(find.byType(AlertDialog), findsOneWidget);
   });
 }

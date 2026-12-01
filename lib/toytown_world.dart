@@ -10,6 +10,7 @@ import 'listing.dart';
 import 'app_version.dart';
 import 'playroom.dart';
 import 'town_quests.dart';
+import 'park_lantern_game.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:flutter/material.dart';
@@ -593,6 +594,13 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
             playMemoryGame(fromQuest: true);
           case TownQuest.sorting:
             playSortingGame(fromQuest: true);
+          case TownQuest.lanterns:
+            Navigator.of(context).push<void>(MaterialPageRoute(
+              builder: (_) => ParkLanternGame(
+                pet: questPet(quests.medalEquipped),
+                onComplete: () => quests.complete(TownQuest.lanterns),
+              ),
+            ));
         }
       },
     ),
