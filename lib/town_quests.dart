@@ -36,13 +36,21 @@ enum TownQuest {
 class TownQuestProgress extends ChangeNotifier {
   TownQuestProgress(this.storage);
 
+  static const _medalKey = 'toytown.quests.v1.medal';
   final SharedPreferencesAsync storage;
+  bool _medalEquipped = false;
+  bool _medalReady = false;
+  bool _savingMedal = false;
+  bool medalSaveFailed = false;
   final _completed = <TownQuest>{};
   final _unsaved = <TownQuest>{};
   final _saving = <TownQuest>{};
   bool _disposed = false;
 
   int get count => _completed.length;
+  bool get medalUnlocked => count == TownQuest.values.length;
+  bool get medalEquipped => medalUnlocked && _medalEquipped;
+  bool get canChangeMedal => medalUnlocked && _medalReady && !_savingMedal;
   bool get hasUnsaved => _unsaved.isNotEmpty;
   bool isComplete(TownQuest quest) => _completed.contains(quest);
 
@@ -54,6 +62,12 @@ class TownQuestProgress extends ChangeNotifier {
       };
 
   Future<void> restore() async {
+    try {
+      _medalEquipped = await storage.getBool(_medalKey) ?? false;
+    } catch (_) {
+      // The medal can still be equipped after collecting all cassettes.
+    }
+    _medalReady = true;
     for (final quest in TownQuest.values) {
       try {
         if (await storage.getBool(quest.storageKey) == true) {
@@ -64,6 +78,23 @@ class TownQuestProgress extends ChangeNotifier {
       }
     }
     if (!_disposed) notifyListeners();
+  }
+
+  Future<void> toggleMedal() async {
+    if (_disposed || !canChangeMedal) return;
+    final next = !_medalEquipped;
+    _savingMedal = true;
+    medalSaveFailed = false;
+    notifyListeners();
+    try {
+      await storage.setBool(_medalKey, next);
+      _medalEquipped = next;
+    } catch (_) {
+      medalSaveFailed = true;
+    } finally {
+      _savingMedal = false;
+      if (!_disposed) notifyListeners();
+    }
   }
 
   void complete(TownQuest quest) {
@@ -109,7 +140,7 @@ class TownQuestScreen extends StatelessWidget {
 
   final TownQuestProgress progress;
   final VoidCallback openPlayroom, openGames;
-  final Widget hero;
+  final Widget Function(bool medal) hero;
 
   void openCassette(BuildContext context, TownQuest quest) => showDialog<void>(
         context: context,
@@ -142,7 +173,8 @@ class TownQuestScreen extends StatelessWidget {
                     padding: const EdgeInsets.all(16),
                     child: Row(
                       children: [
-                        SizedBox.square(dimension: 64, child: hero),
+                        SizedBox.square(
+                            dimension: 64, child: hero(progress.medalEquipped)),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
@@ -161,6 +193,22 @@ class TownQuestScreen extends StatelessWidget {
                     ),
                   ),
                 ),
+                const SizedBox(height: 12),
+                if (progress.medalUnlocked) ...[
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('quest-medal-toggle'),
+                    onPressed:
+                        progress.canChangeMedal ? progress.toggleMedal : null,
+                    icon: const Icon(Icons.military_tech_rounded),
+                    label: Text(progress.medalEquipped
+                        ? 'Зняти медаль'
+                        : 'Вдягнути медаль героя'),
+                  ),
+                  if (progress.medalSaveFailed)
+                    const Text('Не вдалося зберегти вибір. Спробуй ще раз.'),
+                ] else
+                  const Text(
+                      'Збери всі три касети, щоб відкрити медаль героя.'),
                 const SizedBox(height: 12),
                 for (final quest in TownQuest.values)
                   Padding(

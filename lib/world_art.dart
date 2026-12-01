@@ -21,11 +21,11 @@ class PetScene extends StatefulWidget {
   const PetScene({super.key, required this.kind, required this.name, required this.grown,
     required this.hat, required this.bow, required this.outfit,
     this.activity = 'stroke', this.reaction = 0, this.showTricks = false,
-    this.room = PetRoom.garden});
+    this.room = PetRoom.garden, this.medal = false});
   final String kind, name, outfit, activity;
   final int reaction;
   final PetRoom room;
-  final bool grown, hat, bow, showTricks;
+  final bool grown, hat, bow, showTricks, medal;
   @override
   State<PetScene> createState() => _PetSceneState();
 }
@@ -110,7 +110,7 @@ class _PetSceneState extends State<PetScene> with TickerProviderStateMixin {
             colors: [widget.room.top, widget.room.bottom])),
         child: AnimatedBuilder(
           animation: Listenable.merge([idle, delight]),
-          child: PetPortrait(kind: widget.kind, hat: widget.hat, bow: widget.bow, outfit: widget.outfit),
+          child: PetPortrait(kind: widget.kind, hat: widget.hat, bow: widget.bow, outfit: widget.outfit, medal: widget.medal),
           builder: (context, portrait) {
           final reduced = MediaQuery.disableAnimationsOf(context);
           final breathe = reduced ? 0.0 : math.sin(idle.value * math.pi);
@@ -224,24 +224,24 @@ class _PetSceneState extends State<PetScene> with TickerProviderStateMixin {
 }
 class PetPortrait extends StatelessWidget {
   const PetPortrait({super.key, this.kind = 'bunny', this.hat = false,
-    this.bow = false, this.outfit = 'none'});
+    this.bow = false, this.outfit = 'none', this.medal = false});
   final String kind, outfit;
-  final bool hat, bow;
+  final bool hat, bow, medal;
 
   @override
   Widget build(BuildContext context) => AspectRatio(
     aspectRatio: 1,
     child: Stack(fit: StackFit.expand, children: [
       Image.asset('assets/pets/$kind.webp', fit: BoxFit.contain, excludeFromSemantics: true),
-      CustomPaint(painter: _PetClothes(kind: kind, hat: hat, bow: bow, outfit: outfit)),
+      CustomPaint(painter: _PetClothes(kind: kind, hat: hat, bow: bow, outfit: outfit, medal: medal)),
     ]),
   );
 }
 
 class _PetClothes extends CustomPainter {
-  _PetClothes({required this.kind,required this.hat,required this.bow,required this.outfit});
+  _PetClothes({required this.kind,required this.hat,required this.bow,required this.outfit,required this.medal});
   final String kind,outfit;
-  final bool hat,bow;
+  final bool hat,bow,medal;
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 300, size.height / 300);
@@ -256,6 +256,7 @@ class _PetClothes extends CustomPainter {
     if (outfit != 'none') drawShirt(canvas, neck, shirtSize);
     if (bow) drawBow(canvas, neck.translate(0, 9), bowScale);
     if (hat) drawHat(canvas, hatBrim, hatScale);
+    if (medal) drawMedal(canvas, neck.translate(0, 28), bowScale);
   }
 
   void drawShirt(Canvas canvas, Offset neck, Size size) {
@@ -333,8 +334,31 @@ class _PetClothes extends CustomPainter {
     canvas.drawOval(const Rect.fromLTWH(-46, 0, 92, 11), Paint()..color = const Color(0xfff7d69b));
     canvas.restore();
   }
+  void drawMedal(Canvas canvas, Offset center, double scale) {
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.scale(scale);
+    final ribbon = Path()
+      ..moveTo(-14, -16)
+      ..lineTo(-5, -16)
+      ..lineTo(4, 4)
+      ..lineTo(-3, 7)
+      ..close()
+      ..moveTo(5, -16)
+      ..lineTo(14, -16)
+      ..lineTo(3, 7)
+      ..lineTo(-4, 4)
+      ..close();
+    canvas.drawPath(ribbon, Paint()..color = const Color(0xFF5968B4));
+    const coin = Offset(0, 12);
+    canvas.drawCircle(coin, 14, Paint()..color = const Color(0xFF955522));
+    canvas.drawCircle(coin, 11.5, Paint()..color = const Color(0xFFFFD371));
+    _star(canvas, coin, 7, const Color(0xFF8C4E25));
+    canvas.restore();
+  }
+
   @override
-  bool shouldRepaint(covariant _PetClothes old)=>old.kind!=kind||old.hat!=hat||old.bow!=bow||old.outfit!=outfit;
+  bool shouldRepaint(covariant _PetClothes old)=>old.kind!=kind||old.hat!=hat||old.bow!=bow||old.outfit!=outfit||old.medal!=medal;
 }
 void _star(Canvas c,Offset center,double r,Color color) {
  final path=Path();for(var i=0;i<10;i++){final a=-math.pi/2+i*math.pi/5;final v=i.isEven?r:r*.45;final p=center+Offset(math.cos(a)*v,math.sin(a)*v);if(i==0){path.moveTo(p.dx,p.dy);}else{path.lineTo(p.dx,p.dy);}}path.close();c.drawPath(path,Paint()..color=color);

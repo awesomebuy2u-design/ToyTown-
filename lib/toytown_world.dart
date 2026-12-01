@@ -85,6 +85,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     });
     loadProgress();
     loadPetRoom();
+    quests.addListener(refreshQuestReward);
     quests.restore();
   }
 
@@ -517,6 +518,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
                 child: PetPortrait(
                   key: const ValueKey('wardrobe-preview'),
                   kind: petKind, outfit: petOutfit, hat: petHat, bow: petBow,
+                  medal: quests.medalEquipped,
                 ),
               ),
             ),
@@ -563,13 +565,13 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     if (mounted) setState(() => shelfRefresh++);
   }
 
-  Widget questPet() => PetPortrait(
-    kind: petKind, hat: petHat, bow: petBow, outfit: petOutfit,
+  Widget questPet(bool medal) => PetPortrait(
+    kind: petKind, hat: petHat, bow: petBow, outfit: petOutfit, medal: medal,
   );
 
   void openPlayroom() => Navigator.of(context).push<void>(MaterialPageRoute(
     builder: (_) => PlayroomScreen(
-      pet: questPet(),
+      pet: questPet(quests.medalEquipped),
       onPlayWithToy: () => quests.complete(TownQuest.playroom),
     ),
   ));
@@ -577,7 +579,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
   void openQuests() => Navigator.of(context).push<void>(MaterialPageRoute(
     builder: (questContext) => TownQuestScreen(
       progress: quests,
-      hero: questPet(),
+      hero: questPet,
       openPlayroom: openPlayroom,
       openGames: () {
         Navigator.of(questContext).pop();
@@ -585,6 +587,10 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
       },
     ),
   ));
+
+  void refreshQuestReward() {
+    if (mounted) setState(() {});
+  }
 
   void showTab(int index) {
     if (index == tab) return;
@@ -642,7 +648,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
               openPet: () => showTab(1), openGames: () => showTab(3),
               theme: shopTheme, front: shopFront, balloons: decorated, flowers: flowers,
               awning: awning, petName: petName,
-              portrait: PetPortrait(kind: petKind, hat: petHat, bow: petBow, outfit: petOutfit)),
+              portrait: questPet(quests.medalEquipped)),
             if (widget.openExchanges != null) FilledButton.tonalIcon(
               key: const ValueKey('world-open-exchanges'),
               onPressed: widget.openExchanges,
@@ -668,7 +674,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
             TextButton(onPressed: widget.openParent, child: const Text('Кабінет батьків')),
           ] : tab == 1 ? [
             Text('Мій улюбленець', style: Theme.of(context).textTheme.headlineMedium),
-            PetScene(key:ValueKey(petKind),kind:petKind,name:petName,grown:careCount>=3,hat:petHat,bow:petBow,outfit:petOutfit,activity:lastActivity,reaction:reaction,showTricks:true,room:petRoom),
+            PetScene(key:ValueKey(petKind),kind:petKind,name:petName,grown:careCount>=3,hat:petHat,bow:petBow,outfit:petOutfit,activity:lastActivity,reaction:reaction,showTricks:true,room:petRoom,medal:quests.medalEquipped),
             const SizedBox(height:12),
             Text(petName, style: Theme.of(context).textTheme.headlineSmall),
             Wrap(spacing: 8, children: [
