@@ -133,13 +133,12 @@ class TownQuestScreen extends StatelessWidget {
   const TownQuestScreen({
     super.key,
     required this.progress,
-    required this.openPlayroom,
-    required this.openGames,
+    required this.startQuest,
     required this.hero,
   });
 
   final TownQuestProgress progress;
-  final VoidCallback openPlayroom, openGames;
+  final ValueChanged<TownQuest> startQuest;
   final Widget Function(bool medal) hero;
 
   void openCassette(BuildContext context, TownQuest quest) => showDialog<void>(
@@ -237,14 +236,14 @@ class TownQuestScreen extends StatelessWidget {
                             TextButton(
                               onPressed: progress.isComplete(quest)
                                   ? () => openCassette(context, quest)
-                                  : quest == TownQuest.playroom
-                                      ? openPlayroom
-                                      : openGames,
+                                  : () => startQuest(quest),
                               child: Text(progress.isComplete(quest)
                                   ? quest.cassette
-                                  : quest == TownQuest.playroom
-                                      ? 'До кімнати'
-                                      : 'На галявину'),
+                                  : switch (quest) {
+                                      TownQuest.playroom => 'До кімнати',
+                                      TownQuest.memory => 'Зіграти в «Знайди пару»',
+                                      TownQuest.sorting => 'Розкласти іграшки',
+                                    }),
                             ),
                           ],
                         ),

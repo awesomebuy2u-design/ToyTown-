@@ -411,17 +411,21 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     }
   }
 
-  Future<void> playMemoryGame() async {
-    if (!ready || saving || gameOpen) return;
+  Future<void> playMemoryGame({bool fromQuest = false}) async {
+    if (gameOpen || (!fromQuest && (!ready || saving))) return;
     final ticket = generation;
     final user = widget.client?.auth.currentUser?.id;
+    final canUpdateDailyProgress = ready && !saving;
     setState(() => gameOpen = true);
     try {
       final won = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) =>
         PetMemoryGame(petName: petName, petKind: petKind,
-          canEarnReward: online && legacyProgress == null && familyId != null && dailyTasks['play'] != true)));
-      if (won == true && current(ticket, user)) {
-        quests.complete(TownQuest.memory);
+          canEarnReward: canUpdateDailyProgress && online && legacyProgress == null &&
+            familyId != null && dailyTasks['play'] != true)));
+      if (won != true || !mounted) return;
+      final sameProfile = current(ticket, user);
+      if (fromQuest || sameProfile) quests.complete(TownQuest.memory);
+      if (canUpdateDailyProgress && sameProfile) {
         if (online) {
           await dailyAction('play');
         } else {
@@ -433,13 +437,14 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     }
   }
 
-  Future<void> playSortingGame() async {
+  Future<void> playSortingGame({bool fromQuest = false}) async {
     if (gameOpen) return;
     setState(() => gameOpen = true);
     try {
       await Navigator.of(context).push<void>(
         MaterialPageRoute(builder: (_) => ToySortGame(
           onFinish: () => quests.complete(TownQuest.sorting),
+          returnLabel: fromQuest ? 'До журналу' : 'На галявину',
         )),
       );
     } finally {
@@ -577,13 +582,18 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
   ));
 
   void openQuests() => Navigator.of(context).push<void>(MaterialPageRoute(
-    builder: (questContext) => TownQuestScreen(
+    builder: (_) => TownQuestScreen(
       progress: quests,
       hero: questPet,
-      openPlayroom: openPlayroom,
-      openGames: () {
-        Navigator.of(questContext).pop();
-        showTab(3);
+      startQuest: (quest) {
+        switch (quest) {
+          case TownQuest.playroom:
+            openPlayroom();
+          case TownQuest.memory:
+            playMemoryGame(fromQuest: true);
+          case TownQuest.sorting:
+            playSortingGame(fromQuest: true);
+        }
       },
     ),
   ));

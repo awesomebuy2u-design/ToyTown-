@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:toytown/pet_memory_game.dart';
 import 'package:toytown/playroom.dart';
+import 'package:toytown/toy_sort_game.dart';
 import 'package:toytown/toytown_world.dart';
 import 'package:toytown/town_quests.dart';
 import 'package:toytown/world_art.dart';
@@ -86,6 +88,55 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('quest games return to the journal with the earned cassette',
+      (tester) async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    await tester.binding.setSurfaceSize(const Size(360, 700));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: true),
+        child: child!,
+      ),
+      home: ToyTownWorld(openListings: () {}, openParent: () {}),
+    ));
+    await tester.pumpAndSettle();
+
+    Future<void> tap(Finder target) async {
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.byKey(const ValueKey('world-open-quests')));
+    await tap(find.text('Зіграти в «Знайди пару»'));
+    expect(find.byType(PetMemoryGame), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Касети: 0 із 3'), findsOneWidget);
+
+    await tap(find.text('Розкласти іграшки'));
+    expect(find.byType(ToySortGame), findsOneWidget);
+    const baskets = {
+      'Песик': 'animals',
+      'Зайчик': 'animals',
+      'Автівка': 'vehicles',
+      'Потяг': 'vehicles',
+      'Піаніно': 'music',
+      'Гітара': 'music',
+    };
+    final toy = find.byKey(const ValueKey('sort-current-toy'));
+    for (var i = 0; i < baskets.length; i++) {
+      final toyName = tester.widget<Text>(toy).data;
+      await tap(find.byKey(ValueKey('sort-${baskets[toyName]}')));
+    }
+    await tap(find.text('До журналу'));
+    expect(find.text('Касети: 1 із 3'), findsOneWidget);
+    await tap(find.text('Касета «Майстер порядку»'));
+    expect(find.byType(AlertDialog), findsOneWidget);
   });
 
   testWidgets('play mode reacts and remembers the room objects offline',
