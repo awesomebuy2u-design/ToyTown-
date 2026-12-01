@@ -4,6 +4,8 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:toytown/playroom.dart';
 import 'package:toytown/toytown_world.dart';
+import 'package:toytown/town_quests.dart';
+import 'package:toytown/world_art.dart';
 
 void main() {
   testWidgets('room opens from town and remembers moved furniture and walls',
@@ -79,6 +81,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Касети: 1 із 3'), findsOneWidget);
     expect(find.text('Дослідник'), findsOneWidget);
+    expect(find.byKey(const ValueKey('quest-medal-toggle')), findsNothing);
     await tester.tap(find.text('Касета «Весела гра»'));
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsOneWidget);
@@ -149,5 +152,54 @@ void main() {
     expect(carpetToy, findsNothing);
     expect(find.byIcon(Icons.lightbulb_rounded), findsNothing);
     expect(find.byIcon(Icons.local_florist_rounded), findsNothing);
+  });
+
+  testWidgets('existing cassette collection unlocks an offline wearable medal',
+      (tester) async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.withData({
+      for (final quest in TownQuest.values) quest.storageKey: true,
+    });
+    await tester.binding.setSurfaceSize(const Size(360, 700));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final app = MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: true),
+        child: child!,
+      ),
+      home: ToyTownWorld(openListings: () {}, openParent: () {}),
+    );
+    final journal = find.byKey(const ValueKey('world-open-quests'));
+    final room = find.byKey(const ValueKey('world-open-playroom'));
+    final medal = find
+        .byWidgetPredicate((widget) => widget is PetPortrait && widget.medal);
+    Future<void> open(Finder where) async {
+      await tester.ensureVisible(where);
+      await tester.tap(where);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(app);
+    await tester.pumpAndSettle();
+    await open(journal);
+    expect(find.text('Касети: 3 із 3'), findsOneWidget);
+    expect(medal, findsNothing);
+    await open(find.text('Вдягнути медаль героя'));
+    expect(medal, findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(app);
+    await tester.pumpAndSettle();
+    await open(room);
+    expect(medal, findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(app);
+    await tester.pumpAndSettle();
+    await open(journal);
+    expect(medal, findsOneWidget);
+    await open(find.text('Зняти медаль'));
+    expect(medal, findsNothing);
   });
 }
