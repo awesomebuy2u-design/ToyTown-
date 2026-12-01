@@ -22,7 +22,14 @@ enum TownQuest {
       'Касета «Майстер порядку»',
       'Звірята, транспорт і музичні інструменти повернулися до своїх кошиків.',
       Icons.inventory_2_rounded,
-      Color(0xFFCAEBD9));
+      Color(0xFFCAEBD9)),
+  lanterns(
+      'Ліхтарики парку',
+      'Засвіти три ліхтарики та проведи улюбленця вечірньою стежкою.',
+      'Касета «Світла стежка»',
+      'Листок, сонце й місяць освітили стежку. Улюбленець знайшов дорогу додому.',
+      Icons.nightlight_round,
+      Color(0xFFE2DEF9));
 
   const TownQuest(this.title, this.task, this.cassette, this.memoryText,
       this.icon, this.colour);
@@ -31,6 +38,8 @@ enum TownQuest {
   final Color colour;
 
   String get storageKey => 'toytown.quests.v1.$name';
+
+  static const medalQuests = [playroom, memory, sorting];
 }
 
 class TownQuestProgress extends ChangeNotifier {
@@ -48,7 +57,7 @@ class TownQuestProgress extends ChangeNotifier {
   bool _disposed = false;
 
   int get count => _completed.length;
-  bool get medalUnlocked => count == TownQuest.values.length;
+  bool get medalUnlocked => TownQuest.medalQuests.every(isComplete);
   bool get medalEquipped => medalUnlocked && _medalEquipped;
   bool get canChangeMedal => medalUnlocked && _medalReady && !_savingMedal;
   bool get hasUnsaved => _unsaved.isNotEmpty;
@@ -57,8 +66,8 @@ class TownQuestProgress extends ChangeNotifier {
   String get heroRank => switch (count) {
         0 => 'Новачок',
         1 => 'Дослідник',
-        2 => 'Друг містечка',
-        _ => 'Герой містечка',
+        4 => 'Провідник містечка',
+        _ => medalUnlocked ? 'Герой містечка' : 'Друг містечка',
       };
 
   Future<void> restore() async {
@@ -207,7 +216,7 @@ class TownQuestScreen extends StatelessWidget {
                     const Text('Не вдалося зберегти вибір. Спробуй ще раз.'),
                 ] else
                   const Text(
-                      'Збери всі три касети, щоб відкрити медаль героя.'),
+                      'Перші три квести відкривають медаль героя.'),
                 const SizedBox(height: 12),
                 for (final quest in TownQuest.values)
                   Padding(
@@ -243,6 +252,7 @@ class TownQuestScreen extends StatelessWidget {
                                       TownQuest.playroom => 'До кімнати',
                                       TownQuest.memory => 'Зіграти в «Знайди пару»',
                                       TownQuest.sorting => 'Розкласти іграшки',
+                                      TownQuest.lanterns => 'До вечірнього парку',
                                     }),
                             ),
                           ],
