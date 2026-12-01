@@ -16,10 +16,12 @@ class ParkLanternGame extends StatefulWidget {
     super.key,
     required this.pet,
     required this.onComplete,
+    required this.returnLabel,
   });
 
   final Widget pet;
   final VoidCallback onComplete;
+  final String returnLabel;
 
   @override
   State<ParkLanternGame> createState() => _ParkLanternGameState();
@@ -121,7 +123,7 @@ class _ParkLanternGameState extends State<ParkLanternGame> {
                 if (finished)
                   FilledButton(
                     onPressed: () => Navigator.pop(context),
-                    child: const Text('До журналу'),
+                    child: Text(widget.returnLabel),
                   ),
               ],
             ),

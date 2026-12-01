@@ -9,19 +9,22 @@ class TownVillage extends StatelessWidget {
   const TownVillage({super.key, required this.openToys, required this.openShop,
     required this.openPet, required this.openGames, required this.theme,
     required this.front, required this.balloons, required this.flowers,
-    required this.awning, required this.petName, this.portrait = const PetPortrait()});
+    required this.awning, required this.petName, this.openPark,
+    this.portrait = const PetPortrait()});
   final PetPortrait portrait;
   final VoidCallback openToys, openShop, openPet;
-  final VoidCallback? openGames;
+  final VoidCallback? openGames, openPark;
   final String theme, front, petName;
   final bool balloons, flowers, awning;
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    const Text('Торкнися будиночка, фонтана, вітрячка або сонця.'),
+    Text(openPark == null
+      ? 'Торкнися будиночка, фонтана, вітрячка або сонця.'
+      : 'Торкнися будиночка, фонтана, вітрячка, сонця або ліхтарика.'),
     const SizedBox(height: 12),
     VillageMap(openToys: openToys, openShop: openShop, openPet: openPet,
-      openGames: openGames, theme: theme, front: front, balloons: balloons,
+      openGames: openGames, openPark: openPark, theme: theme, front: front, balloons: balloons,
       flowers: flowers, awning: awning, petName: petName, portrait: portrait),
     const SizedBox(height: 12),
     PetKindnessQuest(petName: petName, openPet: openPet),
@@ -35,6 +38,8 @@ class TownVillage extends StatelessWidget {
       ('shop', 'Моя крамничка', 'Обери кольори, вітрину та прикраси', Icons.storefront_rounded, openShop),
       ('pet', 'Будиночок друга', '$petName чекає на турботу й новий одяг', Icons.pets_rounded, openPet),
       ('games', 'Ігрова галявина', 'Знайди пари карток або розклади іграшки', Icons.extension_rounded, openGames),
+      if (openPark != null)
+        ('park', 'Вечірній парк', 'Засвіти ліхтарики на стежці', Icons.emoji_objects_rounded, openPark),
     ]) Card(margin: const EdgeInsets.only(bottom: 10), clipBehavior: Clip.antiAlias,
       child: ListTile(key: ValueKey('village-link-${place.$1}'),
         leading: Icon(place.$4, color: const Color(0xFF568B7B)),
@@ -48,9 +53,9 @@ class VillageMap extends StatefulWidget {
   const VillageMap({super.key, required this.openToys, required this.openShop,
     required this.openPet, required this.openGames, required this.theme,
     required this.front, required this.balloons, required this.flowers, required this.awning,
-    this.petName = 'Улюбленець', this.portrait = const PetPortrait()});
+    this.petName = 'Улюбленець', this.openPark, this.portrait = const PetPortrait()});
   final VoidCallback openToys, openShop, openPet;
-  final VoidCallback? openGames;
+  final VoidCallback? openGames, openPark;
   final String theme, front, petName;
   final PetPortrait portrait;
   final bool balloons, flowers, awning;
@@ -445,6 +450,20 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
                       child: Text(place.$2, textAlign: TextAlign.center,
                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: Color(0xFF426D63))))))),
             )))),
+        if (widget.openPark != null)
+          Positioned(
+            left: 172 * scale, top: 322 * scale,
+            width: 56 * scale, height: 54 * scale,
+            child: Tooltip(
+              message: 'Вечірній парк',
+              child: _MapToyButton(
+                key: const ValueKey('village-door-park'),
+                onPressed: () => visit(const Offset(200, 322), widget.openPark),
+                child: Icon(Icons.emoji_objects_rounded,
+                  size: 30 * scale, color: const Color(0xFF926114)),
+              ),
+            ),
+          ),
       ]));
     }),
   );

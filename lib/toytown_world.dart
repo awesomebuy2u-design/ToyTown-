@@ -582,6 +582,15 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     ),
   ));
 
+  void openLanternPark({bool fromQuest = false}) =>
+      Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => ParkLanternGame(
+          pet: questPet(quests.medalEquipped),
+          onComplete: () => quests.complete(TownQuest.lanterns),
+          returnLabel: fromQuest ? 'До журналу' : 'До містечка',
+        ),
+      ));
+
   void openQuests() => Navigator.of(context).push<void>(MaterialPageRoute(
     builder: (_) => TownQuestScreen(
       progress: quests,
@@ -595,12 +604,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
           case TownQuest.sorting:
             playSortingGame(fromQuest: true);
           case TownQuest.lanterns:
-            Navigator.of(context).push<void>(MaterialPageRoute(
-              builder: (_) => ParkLanternGame(
-                pet: questPet(quests.medalEquipped),
-                onComplete: () => quests.complete(TownQuest.lanterns),
-              ),
-            ));
+            openLanternPark(fromQuest: true);
         }
       },
     ),
@@ -664,6 +668,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
             const SizedBox(height: 16),
             TownVillage(openToys: widget.openListings, openShop: () => showTab(2),
               openPet: () => showTab(1), openGames: () => showTab(3),
+              openPark: openLanternPark,
               theme: shopTheme, front: shopFront, balloons: decorated, flowers: flowers,
               awning: awning, petName: petName,
               portrait: questPet(quests.medalEquipped)),
