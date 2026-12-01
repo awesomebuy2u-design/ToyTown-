@@ -9,6 +9,7 @@ import 'shop_shelves.dart';
 import 'listing.dart';
 import 'app_version.dart';
 import 'playroom.dart';
+import 'town_quests.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:flutter/material.dart';
@@ -36,6 +37,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
   static const ownerKey = 'toytown.world.legacyFamily';
   static const petRoomKey = 'toytown.world.petRoom';
   final storage = SharedPreferencesAsync();
+  late final quests = TownQuestProgress(storage);
   final worldScroll = ScrollController(keepScrollOffset: false);
   StreamSubscription<AuthState>? authSubscription;
   bool ready = false, saving = false, canCare = true, cloudStored = false;
@@ -83,6 +85,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     });
     loadProgress();
     loadPetRoom();
+    quests.restore();
   }
 
   @override
@@ -90,6 +93,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     WidgetsBinding.instance.removeObserver(this);
     authSubscription?.cancel();
     worldScroll.dispose();
+    quests.dispose();
     super.dispose();
   }
 
@@ -416,6 +420,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
         PetMemoryGame(petName: petName, petKind: petKind,
           canEarnReward: online && legacyProgress == null && familyId != null && dailyTasks['play'] != true)));
       if (won == true && current(ticket, user)) {
+        quests.complete(TownQuest.memory);
         if (online) {
           await dailyAction('play');
         } else {
@@ -432,7 +437,9 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     setState(() => gameOpen = true);
     try {
       await Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: (_) => const ToySortGame()),
+        MaterialPageRoute(builder: (_) => ToySortGame(
+          onFinish: () => quests.complete(TownQuest.sorting),
+        )),
       );
     } finally {
       if (mounted) setState(() => gameOpen = false);
@@ -556,6 +563,29 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     if (mounted) setState(() => shelfRefresh++);
   }
 
+  Widget questPet() => PetPortrait(
+    kind: petKind, hat: petHat, bow: petBow, outfit: petOutfit,
+  );
+
+  void openPlayroom() => Navigator.of(context).push<void>(MaterialPageRoute(
+    builder: (_) => PlayroomScreen(
+      pet: questPet(),
+      onPlayWithToy: () => quests.complete(TownQuest.playroom),
+    ),
+  ));
+
+  void openQuests() => Navigator.of(context).push<void>(MaterialPageRoute(
+    builder: (questContext) => TownQuestScreen(
+      progress: quests,
+      hero: questPet(),
+      openPlayroom: openPlayroom,
+      openGames: () {
+        Navigator.of(questContext).pop();
+        showTab(3);
+      },
+    ),
+  ));
+
   void showTab(int index) {
     if (index == tab) return;
     setState(() => tab = index);
@@ -588,13 +618,15 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
             Text('Містечко іграшок', style: Theme.of(context).textTheme.headlineMedium),
             FilledButton.tonalIcon(
               key: const ValueKey('world-open-playroom'),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => PlayroomScreen(pet: PetPortrait(
-                  kind: petKind, hat: petHat, bow: petBow, outfit: petOutfit,
-                )),
-              )),
+              onPressed: openPlayroom,
               icon: const Icon(Icons.weekend_rounded),
               label: const Text('Ігрова кімната'),
+            ),
+            FilledButton.tonalIcon(
+              key: const ValueKey('world-open-quests'),
+              onPressed: openQuests,
+              icon: const Icon(Icons.album_rounded),
+              label: const Text('Квести й касети'),
             ),
             if (widget.openWorkshop != null) ...[
               const SizedBox(height: 8),
