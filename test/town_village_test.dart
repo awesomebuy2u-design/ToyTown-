@@ -85,8 +85,11 @@ void main() {
       find.descendant(of: traveler, matching: find.byType(PetPortrait)));
     expect((portrait.kind, portrait.hat, portrait.bow, portrait.outfit),
         ('cat', true, true, 'mint'));
+    final start = tester.getCenter(traveler);
     await tester.tap(find.byKey(const ValueKey('village-door-toys')));
     await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(tester.getCenter(traveler).dx, lessThan(start.dx));
     expect(opened, 0);
     await tester.pump(const Duration(milliseconds: 800));
     expect(opened, 1);
@@ -330,6 +333,60 @@ void main() {
       expect(tester.takeException(), isNull);
     }
     expect(opened, ['toys', 'shop', 'pet']);
+  });
+
+  testWidgets('3D village animates at night and freezes with reduced motion', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(400, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final key = GlobalKey();
+    Widget village(bool reduce) {
+      final map = RepaintBoundary(key: key, child: const VillageMap(
+        openToys: _noop, openShop: _noop, openPet: _noop, openGames: _noop,
+        openPark: _noop, theme: 'lavender', front: 'stars',
+        balloons: true, flowers: true, awning: true,
+      ));
+      return MaterialApp(
+        builder: (context, content) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: reduce),
+          child: content!,
+        ),
+        home: Scaffold(body: Padding(padding: const EdgeInsets.all(16), child: map)),
+      );
+    }
+
+    Future<List<int>> frame({String? file}) async {
+      final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      return (await tester.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 1);
+        try {
+          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+          final data = bytes!.buffer.asUint8List();
+          if (file != null) {
+            await Directory('build/previews').create(recursive: true);
+            await File('build/previews/village-$file.png').writeAsBytes(data);
+          }
+          return data;
+        } finally {
+          image.dispose();
+        }
+      }))!;
+    }
+
+    await tester.pumpWidget(village(false));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('village-daylight')));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byIcon(Icons.nightlight_round), findsOneWidget);
+    final first = await frame(file: '3d-evening');
+    await tester.pump(const Duration(milliseconds: 950));
+    expect(await frame(), isNot(orderedEquals(first)));
+
+    await tester.pumpWidget(village(true));
+    await tester.pumpAndSettle();
+    final still = await frame();
+    await tester.pump(const Duration(seconds: 1));
+    expect(await frame(), orderedEquals(still));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('village reflects saved shop colors and purchased decorations', (tester) async {
