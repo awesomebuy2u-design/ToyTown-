@@ -71,6 +71,7 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
   Offset destination = const Offset(200, 280);
   VoidCallback? arrival;
   bool evening = false;
+  bool faceLeft = false;
   FountainPalette fountainPalette = FountainPalette.blue;
   double pinwheelTurns = 0;
   final Set<int> discovered = <int>{};
@@ -212,6 +213,9 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
 
   void visit(Offset target, VoidCallback? action) {
     if (action == null || walking) return;
+    if ((target.dx - traveler.dx).abs() > 2) {
+      faceLeft = target.dx < traveler.dx;
+    }
     if (MediaQuery.disableAnimationsOf(context)) {
       setState(() => traveler = target);
       action();
@@ -239,7 +243,10 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) { motion.stop(); }
+    if (MediaQuery.disableAnimationsOf(context)) {
+      motion.stop();
+      motion.value = 0;
+    }
     else if (!motion.isAnimating) { motion.repeat(); }
   }
   @override
@@ -339,7 +346,29 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
               top: (point.dy - 53 - bounce) * scale,
               width: 56 * scale,
               height: 56 * scale,
-              child: child!,
+              child: Stack(
+                clipBehavior: Clip.none,
+                fit: StackFit.expand,
+                children: [
+                  Positioned(
+                    left: 12 * scale,
+                    right: 12 * scale,
+                    bottom: (-1 - bounce) * scale,
+                    height: 8 * scale,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(20),
+                        color: Color.lerp(const Color(0x500D3550),
+                          const Color(0x220D3550), bounce / 4),
+                      ),
+                    ),
+                  ),
+                  Transform.flip(
+                    flipX: faceLeft,
+                    child: child!,
+                  ),
+                ],
+              ),
             );
           },
         ),
@@ -459,8 +488,25 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
               child: _MapToyButton(
                 key: const ValueKey('village-door-park'),
                 onPressed: () => visit(const Offset(200, 322), widget.openPark),
-                child: Icon(Icons.emoji_objects_rounded,
-                  size: 30 * scale, color: const Color(0xFF926114)),
+                child: AnimatedBuilder(
+                  animation: motion,
+                  child: Icon(Icons.emoji_objects_rounded,
+                    size: 30 * scale, color: const Color(0xFF926114)),
+                  builder: (context, icon) => DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFFFFCA63).withValues(alpha:
+                            .42 + .16 * math.sin(motion.value * 2 * math.pi)),
+                          blurRadius: 10 * scale,
+                          spreadRadius: 4 * scale,
+                        ),
+                      ],
+                    ),
+                    child: icon,
+                  ),
+                ),
               ),
             ),
           ),
@@ -546,10 +592,22 @@ class _VillagePainter extends CustomPainter {
         c.drawCircle(pos + const Offset(10, -4), 8, p);
       }
     }
-    c.drawOval(const Rect.fromLTWH(-100, 145, 580, 440),
-      p..color = evening ? const Color(0xff778fa0) : const Color(0xffcce7ba));
-    c.drawOval(const Rect.fromLTWH(10, 190, 490, 330),
-      p..color = evening ? const Color(0xff829c9b) : const Color(0xffb5dcae));
+    const upperHill = Rect.fromLTWH(-100, 137, 580, 380);
+    const lawn = Rect.fromLTWH(-52, 184, 504, 350);
+    c.drawOval(upperHill, p..color = evening ? const Color(0xff637e92) : const Color(0xffacd3a1));
+    c.drawOval(lawn, p..shader = LinearGradient(
+      begin: Alignment.topLeft, end: Alignment.bottomRight,
+      colors: evening
+          ? const [Color(0xff94b2a6), Color(0xff536c87)]
+          : const [Color(0xffd9f3ad), Color(0xff8ecba0)],
+    ).createShader(lawn));
+    p.shader = null;
+    for (var i = 0; i < 28; i++) {
+      final x = (i * 71 % 392).toDouble();
+      final y = 197.0 + i * 43 % 276;
+      c.drawOval(Rect.fromCenter(center: Offset(x, y), width: 10 + i % 7, height: 3),
+        p..color = evening ? const Color(0x208ab0be) : const Color(0x55f6ffbd));
+    }
     final paths = Path()..moveTo(95, 174)..quadraticBezierTo(200, 280, 302, 174)
       ..moveTo(95, 369)..quadraticBezierTo(200, 249, 302, 369)
       ..moveTo(200, 253)..lineTo(200, 480);
@@ -557,6 +615,8 @@ class _VillagePainter extends CustomPainter {
       ..strokeWidth = 34..strokeCap = StrokeCap.round..style = PaintingStyle.stroke);
     c.drawPath(paths, p..color = evening ? const Color(0xffddc4bb) : const Color(0xffffe7bb)
       ..strokeWidth = 28);
+    c.drawPath(paths, p..color = evening ? const Color(0xffefd4c3) : const Color(0xfffff0ce)
+      ..strokeWidth = 13);
     p.style = PaintingStyle.fill;
     for (final pos in const [Offset(24, 253), Offset(371, 255), Offset(41, 445), Offset(355, 447)]) tree(c, pos);
     building(c, const Offset(101, 151), const Color(0xFFEA9E91), 0);
@@ -573,42 +633,98 @@ class _VillagePainter extends CustomPainter {
   }
 
   void tree(Canvas c, Offset pos) {
-    final p = Paint()..color = const Color(0xFFB28E70);
-    c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: pos, width: 7, height: 31), const Radius.circular(3)), p);
-    p.color = const Color(0xFF83BC94);
-    c.drawCircle(pos + const Offset(0, -21), 15, p);
-    c.drawCircle(pos + const Offset(-11, -13), 12, p);
-    c.drawCircle(pos + const Offset(11, -13), 12, p);
+    final p = Paint();
+    c.drawOval(Rect.fromCenter(center: pos + const Offset(7, 8), width: 45, height: 13),
+      p..color = const Color(0x39504945));
+    final trunk = Rect.fromCenter(center: pos + const Offset(0, -9), width: 8, height: 31);
+    c.drawRRect(RRect.fromRectAndRadius(trunk, const Radius.circular(3)),
+      p..color = const Color(0xff937056));
+    final sway = math.sin(motion.value * math.pi * 2 + pos.dx / 65) * 2;
+    final crown = pos + Offset(sway, -26);
+    for (final (offset, radius) in const [(Offset(-10, 5), 12.0), (Offset(10, 5), 13.0), (Offset(0, -3), 15.0)]) {
+      final center = crown + offset;
+      final disc = Rect.fromCircle(center: center, radius: radius);
+      c.drawCircle(center, radius, p..shader = RadialGradient(
+        center: const Alignment(-.48, -.56),
+        colors: evening
+          ? const [Color(0xffc8e5ae), Color(0xff5b897d)]
+          : const [Color(0xffdeefaa), Color(0xff559e78)],
+      ).createShader(disc));
+    }
+  }
+
+  // A fixed oblique camera projects each house's mesh. The front plane is
+  // aligned with the existing touch targets and independently drawn decorations.
+  Offset project(double x, double y, double z) =>
+      Offset(x + z * .72, y - z * .41);
+
+  void face(Canvas c, List<Offset> vertices, List<Color> colors) {
+    final path = Path()..addPolygon(vertices, true);
+    c.drawPath(path, Paint()..shader = LinearGradient(
+      begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors,
+    ).createShader(path.getBounds()));
   }
 
   void building(Canvas c, Offset center, Color roof, int kind) {
-    c.save(); c.translate(center.dx - 60, center.dy - 60);
+    c.save();
+    c.translate(center.dx - 60, center.dy - 60);
     final p = Paint();
-    c.drawOval(const Rect.fromLTWH(-10, 106, 144, 21), p..color = const Color(0x39504945));
+    final shadow = Rect.fromLTWH(-12, 98, 160, 29);
+    c.drawOval(shadow, p..shader = const RadialGradient(
+      colors: [Color(0x59504945), Color(0x00504945)],
+    ).createShader(shadow));
+    p.shader = null;
     final base = RRect.fromRectAndRadius(const Rect.fromLTWH(-5, 103, 131, 16),
       const Radius.circular(6));
     final edge = Color.lerp(roof, const Color(0xff504060), .35)!;
+    face(c, [project(126, 103, 0), project(126, 103, 31),
+      project(126, 119, 31), project(126, 119, 0)],
+      [roof, edge]);
     c.drawRRect(base, p..color = edge);
     c.drawRRect(base.shift(const Offset(0, -5)), p..color = roof);
+
     final walls = RRect.fromRectAndRadius(const Rect.fromLTWH(4, 31, 112, 79), const Radius.circular(9));
-    c.drawShadow(Path()..addRRect(walls), const Color(0xFF6D8674), 4, false);
-    const wallGradient = LinearGradient(
-      colors: [Color(0xfffffbec), Color(0xffedc5a4)],
-    );
-    c.drawRRect(walls, p..shader = wallGradient.createShader(walls.outerRect));
-    p.shader = null;
-    final top = Path()..moveTo(-5, 35)..lineTo(16, 8)..quadraticBezierTo(60, -3, 104, 8)..lineTo(125, 35)..close();
-    c.drawPath(top.shift(const Offset(0, 5)), p..color = edge);
-    c.drawPath(top, p..shader = LinearGradient(
+    face(c, [project(112, 34, 0), project(112, 34, 31),
+      project(112, 106, 31), project(112, 110, 0)],
+      evening
+        ? const [Color(0xffc2aabb), Color(0xff866b98)]
+        : const [Color(0xffdfb49b), Color(0xffc59483)]);
+    final sideWindow = [project(113, 62, 8), project(113, 62, 24),
+      project(113, 81, 24), project(113, 81, 8)];
+    face(c, sideWindow, evening
+      ? const [Color(0xffffe7a0), Color(0xffd49564)]
+      : const [Color(0xffc5edf5), Color(0xff7fbfce)]);
+    c.drawRRect(walls, p..shader = LinearGradient(
       begin: Alignment.topLeft, end: Alignment.bottomRight,
-      colors: [Color.lerp(roof, Colors.white, .46)!, roof, edge],
-    ).createShader(top.getBounds()));
+      colors: evening
+        ? const [Color(0xffffe1c5), Color(0xffba9cad)]
+        : const [Color(0xfffffbec), Color(0xffedc5a4)],
+    ).createShader(walls.outerRect));
     p.shader = null;
-    c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(9, 29, 102, 4),
-      const Radius.circular(2)), p..color = const Color(0x66ffffff));
+
+    final ridge = kind == 2 ? 4.0 : kind == 3 ? 12.0 : 1.0;
+    final litRoof = Color.lerp(roof, Colors.white, .48)!;
+    face(c, [project(60, ridge, 0), project(60, ridge, 33),
+      project(124, 35, 33), project(124, 35, 0)], [roof, edge]);
+    face(c, [project(-5, 35, 0), project(60, ridge, 0),
+      project(60, ridge, 33), project(-5, 35, 33)], [litRoof, roof]);
+    face(c, [project(-5, 35, 0), project(60, ridge, 0),
+      project(124, 35, 0), project(124, 41, 0), project(-5, 41, 0)],
+      [litRoof, roof, edge]);
+    c.drawLine(project(60, ridge, 0), project(60, ridge, 33),
+      p..color = const Color(0x99ffffff)..strokeWidth = 2);
+    c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(9, 37, 102, 5),
+      const Radius.circular(2)), p..color = edge);
     final window = RRect.fromRectAndRadius(const Rect.fromLTWH(13, 52, 53, 40),
       const Radius.circular(7));
     c.drawRRect(window.inflate(3), p..color = const Color(0xffb88675));
+    if (evening) {
+      final halo = window.outerRect.inflate(13);
+      c.drawOval(halo, p..shader = const RadialGradient(
+        colors: [Color(0x88ffdc85), Color(0x00ffdc85)],
+      ).createShader(halo));
+      p.shader = null;
+    }
     c.drawRRect(window, p..color = evening ? const Color(0xffffe295) : const Color(0xffbde9ed));
     c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(77, 49, 26, 61), const Radius.circular(6)), p..color = roof);
     c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(81, 56, 18, 27), const Radius.circular(4)), p..color = evening ? const Color(0xffffe295) : const Color(0xffe6f7f0));
@@ -627,9 +743,14 @@ class _VillagePainter extends CustomPainter {
         c.drawCircle(Offset(x + 4, 97), 6, p..color = const Color(0xFFEC9BAC));
       }
       if (balloons) for (var i = 0; i < 2; i++) {
-        final x = i == 0 ? -8.0 : 128.0;
-        c.drawLine(Offset(x, 59), Offset(x + (i == 0 ? 10 : -10), 104), p..color = const Color(0xFF86AFA1)..strokeWidth = 1);
-        c.drawOval(Rect.fromCenter(center: Offset(x, 48), width: 16, height: 22), p..color = i == 0 ? const Color(0xFFF2A0AA) : const Color(0xFFFFD681));
+        final anchor = i == 0 ? -8.0 : 128.0;
+        final phase = motion.value * math.pi * 2 + i * 2;
+        final x = anchor + math.sin(phase) * 4;
+        final y = 48 + math.cos(phase) * 3;
+        c.drawLine(Offset(x, y + 10), Offset(anchor + (i == 0 ? 10 : -10), 104), p..color = const Color(0xFF86AFA1)..strokeWidth = 1);
+        c.drawOval(Rect.fromCenter(center: Offset(x, y), width: 16, height: 22), p..color = i == 0 ? const Color(0xFFF2A0AA) : const Color(0xFFFFD681));
+        c.drawOval(Rect.fromCenter(center: Offset(x - 2, y - 4), width: 4, height: 7),
+          p..color = const Color(0x99ffffff));
       }
     } else if (kind == 2) {
       c.drawOval(const Rect.fromLTWH(29, 74, 22, 16), p..color = roof);
