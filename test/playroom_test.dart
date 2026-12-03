@@ -212,6 +212,50 @@ void main() {
     expect(find.byIcon(Icons.local_florist_rounded), findsNothing);
   });
 
+  testWidgets('a flower from the previous version can grow into a saved windowsill garden',
+      (tester) async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.withData({
+      'toytown.playroom.v1': '{"watering":3}',
+    });
+    await tester.binding.setSurfaceSize(const Size(360, 700));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const app = MaterialApp(home: PlayroomScreen(pet: Icon(Icons.pets)));
+    final plant = find.byKey(const ValueKey('playroom-plant'));
+    Future<void> tap(Finder target) async {
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(app);
+    await tester.pumpAndSettle();
+    await tap(find.text('Грати'));
+    await tap(plant);
+    await tap(find.text('Поставити на підвіконня'));
+    for (final seed in ['Мак', 'Волошка', 'Мак']) {
+      await tap(find.widgetWithText(ChoiceChip, seed));
+      for (var i = 0; i < 3; i++) {
+        await tap(plant);
+      }
+      final replace = find.text('Замінити найдавнішу квітку');
+      await tap(replace.evaluate().isEmpty
+          ? find.text('Поставити на підвіконня')
+          : replace);
+    }
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(app);
+    await tester.pumpAndSettle();
+    final shelf = find.byKey(const ValueKey('playroom-windowsill'));
+    expect(shelf, findsOneWidget);
+    final labels = tester.widgetList<Semantics>(
+        find.ancestor(of: shelf, matching: find.byType(Semantics)));
+    expect(labels.map((s) => s.properties.label),
+        contains('На підвіконні: Мак, Волошка, Мак'));
+  });
+
   testWidgets('the original cassette collection still unlocks the medal',
       (tester) async {
     SharedPreferencesAsyncPlatform.instance =

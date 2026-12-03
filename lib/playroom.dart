@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -39,6 +40,16 @@ enum _RoomToy {
   final Color colour;
 }
 
+enum _Flower {
+  daisy('Ромашка', Color(0xFFFFFFFF)),
+  poppy('Мак', Color(0xFFEC665B)),
+  cornflower('Волошка', Color(0xFF8076E2));
+
+  const _Flower(this.label, this.colour);
+  final String label;
+  final Color colour;
+}
+
 class PlayroomScreen extends StatefulWidget {
   const PlayroomScreen({super.key, required this.pet, this.onPlayWithToy});
   final Widget pet;
@@ -63,6 +74,9 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
   bool lampOn = false;
   bool chestOpen = false;
   int watering = 0;
+  _Flower flower = _Flower.daisy;
+  final windowsill = <_Flower>[];
+  bool tendingPlant = false;
   int petHops = 0;
   _RoomToy? toy;
   bool toyNearPet = false;
@@ -94,6 +108,18 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
           lampOn = data['lampOn'] == true;
           final savedWatering = data['watering'];
           if (savedWatering is int) watering = savedWatering.clamp(0, 3);
+          flower = _Flower.values.firstWhere(
+            (item) => item.name == data['flower'],
+            orElse: () => _Flower.daisy,
+          );
+          final savedFlowers = data['windowsill'];
+          if (savedFlowers is List) {
+            for (final name in savedFlowers.take(3)) {
+              for (final item in _Flower.values) {
+                if (item.name == name) windowsill.add(item);
+              }
+            }
+          }
           for (final item in _RoomToy.values) {
             if (item.name == data['toy']) toy = item;
           }
@@ -122,6 +148,8 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
       'walls': walls.name,
       'lampOn': lampOn,
       'watering': watering,
+      'flower': flower.name,
+      'windowsill': [for (final item in windowsill) item.name],
       'toy': toy?.name,
       for (final entry in positions.entries)
         entry.key.name: [entry.value.dx, entry.value.dy],
@@ -164,6 +192,9 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
       lampOn = false;
       chestOpen = false;
       watering = 0;
+      flower = _Flower.daisy;
+      windowsill.clear();
+      tendingPlant = false;
       petHops = 0;
       toy = null;
       toyNearPet = false;
@@ -176,6 +207,7 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
   }
 
   void playWith(_Piece piece) {
+    tendingPlant = piece == _Piece.plant;
     switch (piece) {
       case _Piece.pet:
         setState(() {
@@ -205,9 +237,21 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
     }
   }
 
+  void pickFlower() {
+    if (watering != 3) return;
+    setState(() {
+      if (windowsill.length == 3) windowsill.removeAt(0);
+      windowsill.add(flower);
+      watering = 0;
+      playMessage = 'Квітка на підвіконні! Обери наступну рослину.';
+    });
+    save();
+  }
+
   IconData pieceIcon(_Piece piece) => switch (piece) {
         _Piece.lamp when lampOn => Icons.lightbulb_rounded,
         _Piece.plant when watering == 3 => Icons.local_florist_rounded,
+        _Piece.plant when watering > 0 => Icons.eco_rounded,
         _Piece.chest when chestOpen => Icons.toys_rounded,
         _ => piece.icon,
       };
@@ -365,6 +409,23 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
                         },
                         child: CustomPaint(painter: _RoomPainter(walls.colour)),
                       ),
+                      if (windowsill.isNotEmpty)
+                        Positioned(
+                          left: size.width * .34,
+                          width: size.width * .32,
+                          top: size.height * .27,
+                          height: size.height * .16,
+                          child: IgnorePointer(
+                            child: Semantics(
+                              image: true,
+                              label: 'На підвіконні: ${windowsill.map((f) => f.label).join(', ')}',
+                              child: CustomPaint(
+                                key: const ValueKey('playroom-windowsill'),
+                                painter: _WindowsillPainter(List.of(windowsill)),
+                              ),
+                            ),
+                          ),
+                        ),
                       if (lampOn)
                         Positioned(
                           left: positions[_Piece.lamp]!.dx * size.width - 80,
@@ -431,6 +492,7 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
                         selected: {playing},
                         onSelectionChanged: (value) => setState(() {
                           playing = value.single;
+                          tendingPlant = false;
                           selected = null;
                           petHops = 0;
                           toyNearPet = false;
@@ -449,11 +511,52 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
                                 ? 'Торкнися предметів у кімнаті.'
                                 : 'Торкнися іграшки, щоб підкотити її до улюбленця.')),
                       ),
+                      if (tendingPlant && watering == 3)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: FilledButton.tonalIcon(
+                            onPressed: pickFlower,
+                            icon: const Icon(Icons.local_florist_outlined),
+                            label: Text(windowsill.length == 3
+                                ? 'Замінити найдавнішу квітку'
+                                : 'Поставити на підвіконня'),
+                          ),
+                        ),
+                      if (watering == 0 && (tendingPlant || !chestOpen && playMessage == null))
+                        Wrap(
+                          spacing: 6,
+                          children: [
+                            for (final seed in _Flower.values)
+                              ChoiceChip(
+                                label: Text(seed.label),
+                                selected: flower == seed,
+                                onSelected: (_) {
+                                  setState(() {
+                                    flower = seed;
+                                    playMessage = '${seed.label} · полий вазон тричі.';
+                                  });
+                                  save();
+                                },
+                              ),
+                          ],
+                        ),
                       if (chestOpen)
                         Wrap(
                           spacing: 8,
                           children: [
-                            for (final item in _RoomToy.values)
+                            flower = _Flower.values.firstWhere(
+            (item) => item.name == data['flower'],
+            orElse: () => _Flower.daisy,
+          );
+          final savedFlowers = data['windowsill'];
+          if (savedFlowers is List) {
+            for (final name in savedFlowers.take(3)) {
+              for (final item in _Flower.values) {
+                if (item.name == name) windowsill.add(item);
+              }
+            }
+          }
+          for (final item in _RoomToy.values)
                               ChoiceChip(
                                 avatar: Icon(item.icon),
                                 label: Text(item.label),
@@ -522,6 +625,48 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
                 ),
         ),
       );
+}
+
+class _WindowsillPainter extends CustomPainter {
+  const _WindowsillPainter(this.flowers);
+  final List<_Flower> flowers;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 96, size.height / 44);
+    final brush = Paint()..isAntiAlias = true;
+    for (var i = 0; i < flowers.length; i++) {
+      final x = 48.0 + (i - (flowers.length - 1) / 2) * 30;
+      brush..color = const Color(0xFF49714B)..strokeWidth = 2.5;
+      canvas.drawLine(Offset(x, 11), Offset(x, 35), brush);
+      canvas.drawOval(Rect.fromLTWH(x, 20, 9, 5), brush);
+      final flower = flowers[i];
+      final petals = switch (flower) {
+        _Flower.daisy => 9,
+        _Flower.poppy => 4,
+        _Flower.cornflower => 7,
+      };
+      canvas.save();
+      canvas.translate(x, 11);
+      brush.color = flower.colour;
+      for (var j = 0; j < petals; j++) {
+        canvas.drawOval(Rect.fromLTWH(flower == _Flower.poppy ? -5 : -3,
+            -10, flower == _Flower.poppy ? 10 : 6, 11), brush);
+        canvas.rotate(2 * math.pi / petals);
+      }
+      canvas.drawCircle(Offset.zero, 3.2, brush..color = const Color(0xFFFFC54F));
+      canvas.restore();
+      canvas.drawPath(Path()..moveTo(x - 8, 30)..lineTo(x + 8, 30)
+        ..lineTo(x + 5, 42)..lineTo(x - 5, 42)..close(),
+        brush..color = const Color(0xFFC67654));
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_WindowsillPainter oldDelegate) =>
+      !listEquals(flowers, oldDelegate.flowers);
 }
 
 class _RoomPainter extends CustomPainter {
