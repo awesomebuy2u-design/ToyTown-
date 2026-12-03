@@ -240,14 +240,18 @@ void main() {
     final layer = tester.widget<PetScene>(find.byType(PetScene));
     expect((layer.kind, layer.outfit, layer.headwear, layer.neckwear),
       ('cat', 'knit', PetHeadwear.cap, PetNeckwear.scarf));
+    Future<PetScene> readScene() async {
+      tester.state<ScrollableState>(find.byType(Scrollable).first)
+        .position.jumpTo(0);
+      await tester.pumpAndSettle();
+      return tester.widget<PetScene>(find.byType(PetScene));
+    }
     await press('🐶 Песик');
-    expect(tester.widget<PetScene>(find.byType(PetScene)).outfit, 'none');
+    expect((await readScene()).outfit, 'none');
     await press('🐱 Котик');
-    expect(tester.widget<PetScene>(find.byType(PetScene)).outfit, 'knit');
+    expect((await readScene()).outfit, 'knit');
     await press('Повернути попередній образ');
-    await tester.scrollUntilVisible(find.byType(PetScene), -200,
-      scrollable: find.byType(Scrollable).first);
-    final reset = tester.widget<PetScene>(find.byType(PetScene));
+    final reset = await readScene();
     expect(reset.outfit, 'none');
     expect(reset.headwear, PetHeadwear.none);
     expect(tester.takeException(), isNull);
