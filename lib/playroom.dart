@@ -544,19 +544,7 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
                         Wrap(
                           spacing: 8,
                           children: [
-                            flower = _Flower.values.firstWhere(
-            (item) => item.name == data['flower'],
-            orElse: () => _Flower.daisy,
-          );
-          final savedFlowers = data['windowsill'];
-          if (savedFlowers is List) {
-            for (final name in savedFlowers.take(3)) {
-              for (final item in _Flower.values) {
-                if (item.name == name) windowsill.add(item);
-              }
-            }
-          }
-          for (final item in _RoomToy.values)
+                            for (final item in _RoomToy.values)
                               ChoiceChip(
                                 avatar: Icon(item.icon),
                                 label: Text(item.label),
