@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:async';
 import 'world_art.dart';
+import 'pet_wardrobe.dart';
 import 'daily_pet_tasks.dart';
 import 'pet_memory_game.dart';
 import 'toy_sort_game.dart';
@@ -50,6 +51,15 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
   bool decorated = false, flowers = false, awning = false;
   String petKind = 'dog', petName = 'Дружок', petOutfit = 'none';
   bool petHat = false, petBow = false;
+  Map<String, PetLook> deviceLooks = {};
+
+  static String wardrobeKey(String? user) => 'toytown.wardrobe.v2.${user ?? "guest"}';
+  PetLook get legacyLook => (
+    PetGarment.values.asNameMap()[petOutfit] ?? PetGarment.none,
+    petHat ? PetHeadwear.bucket : PetHeadwear.none,
+    petBow ? PetNeckwear.bow : PetNeckwear.none,
+  );
+  PetLook get look => deviceLooks[petKind] ?? legacyLook;
   Map<String, bool> dailyTasks = {};
   int? guestTaskDay;
   String shopTheme = 'mint', shopFront = 'classic', lastActivity = 'stroke';
@@ -157,6 +167,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     final user = widget.client?.auth.currentUser?.id;
     setState(() {
       ready = false; saving = false; error = null; legacyProgress = null;
+      deviceLooks = {};
       stars = 0; careCount = 0; lastCareDay = null; decorated = false;
       familyId = null; cloudStored = false;
       dailyTasks = {}; guestTaskDay = null; shopTheme = 'mint'; shopFront = 'classic'; lastActivity = 'stroke'; reaction = 0;
@@ -179,8 +190,26 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
         final raw = await storage.getString(await guestKey());
         data = raw == null ? <String, dynamic>{} : Map<String, dynamic>.from(jsonDecode(raw) as Map);
       }
+      final looks = <String, PetLook>{};
+      try {
+        final raw = await storage.getString(wardrobeKey(user));
+        final decoded = raw == null ? null : jsonDecode(raw);
+        if (decoded is Map) {
+          for (final kind in const ['dog', 'cat', 'bunny']) {
+            final saved = decodePetLook(decoded[kind]);
+            if (saved != null) looks[kind] = saved;
+          }
+        }
+      } catch (_) {
+        // A broken local wardrobe does not prevent loading the family.
+      }
       if (!current(ticket, user)) return;
-      setState(() { applyProgress(data); legacyProgress = local; ready = true; });
+      setState(() {
+        applyProgress(data);
+        deviceLooks = looks;
+        legacyProgress = local;
+        ready = true;
+      });
     } catch (_) {
       if (current(ticket, user)) setState(() => error = user == null
         ? 'Не вдалося завантажити локальний прогрес.'
@@ -307,41 +336,31 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     }
   }
 
-  Future<void> dressPet(String slot, String item) async {
-    if (!canCustomizePet) return;
+  Future<void> dressPet(PetLook? next) async {
+    if (!canCustomizePet || next == look && deviceLooks.containsKey(petKind)) return;
+    if (next == null && !deviceLooks.containsKey(petKind)) return;
     final ticket = generation;
     final user = widget.client?.auth.currentUser?.id;
-    final target = familyId;
+    final updated = Map<String, PetLook>.of(deviceLooks);
+    if (next == null) {
+      updated.remove(petKind);
+    } else {
+      updated[petKind] = next;
+    }
     setState(() { saving = true; error = null; });
     try {
-      final Map<String, dynamic> data;
-      if (user == null) {
-        final change = switch (slot) {
-          'outfit' => {'petOutfit': item},
-          'hat' => {'petHat': item == 'on'},
-          'bow' => {'petBow': item == 'on'},
-          _ => throw ArgumentError.value(slot, 'slot'),
-        };
-        final saved = await saveGuestProgress(ticket, change);
-        if (saved == null) return;
-        data = saved;
-      } else {
-        data = Map<String, dynamic>.from(await widget.client!.rpc(
-          'dress_family_pet',
-          params: {'target_family': target, 'slot': slot, 'item': item},
-        ));
-      }
+      final saved = {for (final entry in updated.entries)
+        entry.key: [entry.value.$1.name, entry.value.$2.name, entry.value.$3.name]};
+      await storage.setString(wardrobeKey(user), jsonEncode(saved));
       if (current(ticket, user)) setState(() {
-        applyProgress(data);
+        deviceLooks = updated;
         lastActivity = 'dress';
         reaction++;
       });
     } catch (_) {
-      if (current(ticket, user)) {
-        setState(() => error = user == null
-          ? 'Не вдалося зберегти одяг на пристрої. Спробуйте ще раз.'
-          : 'Не вдалося зберегти одяг. Перевірте з’єднання й оновіть прогрес.');
-      }
+      if (current(ticket, user)) setState(() {
+        error = 'Не вдалося зберегти образ на пристрої. Спробуйте ще раз.';
+      });
     } finally {
       if (current(ticket, user)) setState(() => saving = false);
     }
@@ -502,42 +521,74 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
 
   Widget wardrobe() {
     final enabled = canCustomizePet;
-    return Container(margin:const EdgeInsets.symmetric(vertical:16),padding:const EdgeInsets.all(16),
-      decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(24)),
-      child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Text('Гардероб друга',style:Theme.of(context).textTheme.titleLarge),
-        if (!online) const Text('Гостьове вбрання зберігається на цьому пристрої.'),
+    final (garment, head, neck) = look;
+    final titleStyle = Theme.of(context).textTheme.titleSmall;
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Гардероб друга', style: Theme.of(context).textTheme.titleLarge),
+        const Text('Образи різних улюбленців зберігаються окремо на цьому пристрої.'),
         const SizedBox(height: 12),
         Center(
           child: Container(
-            width: 144,
+            width: 192,
             decoration: BoxDecoration(
-              color: const Color(0xffe9f4ed),
-              border: Border.all(color: const Color(0xffc2ddd2), width: 3),
+              gradient: const RadialGradient(
+                center: Alignment(-.35, -.55),
+                colors: [Color(0xfffcfaf0), Color(0xffcce5da)],
+              ),
+              border: Border.all(color: const Color(0xffcee4d8), width: 2),
               borderRadius: BorderRadius.circular(24),
             ),
             child: AnimatedSwitcher(
               duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero : const Duration(milliseconds: 220),
+                ? Duration.zero : const Duration(milliseconds: 200),
               child: KeyedSubtree(
-                key: ValueKey((petKind, petOutfit, petHat, petBow)),
-                child: PetPortrait(
-                  key: const ValueKey('wardrobe-preview'),
-                  kind: petKind, outfit: petOutfit, hat: petHat, bow: petBow,
-                  medal: quests.medalEquipped,
-                ),
+                key: ValueKey((petKind, look)),
+                child: questPet(quests.medalEquipped, key: const ValueKey('wardrobe-preview')),
               ),
             ),
           ),
         ),
         const SizedBox(height: 12),
-        Wrap(spacing:8,runSpacing:8,children:[
-          for(final option in const [('none','Без одягу'),('mint','М’ятний одяг'),('coral','Кораловий одяг')])
-            ChoiceChip(label:Text(option.$2),selected:petOutfit==option.$1,onSelected:enabled?(_)=>dressPet('outfit',option.$1):null),
-          FilterChip(label:const Text('Панамка'),selected:petHat,onSelected:enabled?(v)=>dressPet('hat',v?'on':'off'):null),
-          FilterChip(label:const Text('Бантик'),selected:petBow,onSelected:enabled?(v)=>dressPet('bow',v?'on':'off'):null),
+        Text('Готові комплекти', style: titleStyle),
+        Wrap(spacing: 6, runSpacing: 2, children: [
+          for (final (label, preset) in petLookPresets)
+            ChoiceChip(label: Text(label), selected: look == preset,
+              onSelected: enabled ? (_) => dressPet(preset) : null),
         ]),
-      ]));
+        const SizedBox(height: 8),
+        Text('Одяг', style: titleStyle),
+        Wrap(spacing: 6, runSpacing: 2, children: [
+          for (final option in PetGarment.values)
+            ChoiceChip(
+              avatar: CircleAvatar(backgroundColor: option.color, radius: 8),
+              label: Text(option.label), selected: garment == option,
+              onSelected: enabled ? (_) => dressPet((option, head, neck)) : null),
+        ]),
+        const SizedBox(height: 8),
+        Text('Головні убори', style: titleStyle),
+        Wrap(spacing: 6, runSpacing: 2, children: [
+          for (final option in PetHeadwear.values)
+            ChoiceChip(label: Text(option.label), selected: head == option,
+              onSelected: enabled ? (_) => dressPet((garment, option, neck)) : null),
+        ]),
+        const SizedBox(height: 8),
+        Text('Аксесуари', style: titleStyle),
+        Wrap(spacing: 6, runSpacing: 2, children: [
+          for (final option in PetNeckwear.values)
+            ChoiceChip(label: Text(option.label), selected: neck == option,
+              onSelected: enabled ? (_) => dressPet((garment, head, option)) : null),
+        ]),
+        if (deviceLooks.containsKey(petKind))
+          TextButton(
+            onPressed: enabled ? () => dressPet(null) : null,
+            child: const Text('Повернути попередній образ'),
+          ),
+      ]),
+    );
   }
 
   Future<void> renamePet() async {
@@ -571,8 +622,10 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     if (mounted) setState(() => shelfRefresh++);
   }
 
-  PetPortrait questPet(bool medal) => PetPortrait(
-    kind: petKind, hat: petHat, bow: petBow, outfit: petOutfit, medal: medal,
+  PetPortrait questPet(bool medal, {Key? key}) => PetPortrait(
+    key: key, kind: petKind, outfit: look.$1.name,
+    hat: look.$2 == PetHeadwear.bucket, bow: look.$3 == PetNeckwear.bow,
+    headwear: look.$2, neckwear: look.$3, medal: medal,
   );
 
   void openPlayroom() => Navigator.of(context).push<void>(MaterialPageRoute(
@@ -697,7 +750,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
             TextButton(onPressed: widget.openParent, child: const Text('Кабінет батьків')),
           ] : tab == 1 ? [
             Text('Мій улюбленець', style: Theme.of(context).textTheme.headlineMedium),
-            PetScene(key:ValueKey(petKind),kind:petKind,name:petName,grown:careCount>=3,hat:petHat,bow:petBow,outfit:petOutfit,activity:lastActivity,reaction:reaction,showTricks:true,room:petRoom,medal:quests.medalEquipped),
+            PetScene(key:ValueKey(petKind),kind:petKind,name:petName,grown:careCount>=3,hat:look.$2==PetHeadwear.bucket,bow:look.$3==PetNeckwear.bow,outfit:look.$1.name,headwear:look.$2,neckwear:look.$3,activity:lastActivity,reaction:reaction,showTricks:true,room:petRoom,medal:quests.medalEquipped),
             const SizedBox(height:12),
             Text(petName, style: Theme.of(context).textTheme.headlineSmall),
             Wrap(spacing: 8, children: [

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toytown/world_art.dart';
+import 'package:toytown/pet_wardrobe.dart';
 
 void main() {
   testWidgets('pet and clothes fit a narrow phone screen', (tester) async {
@@ -147,4 +148,44 @@ void main() {
       });
     }
   });
+  testWidgets('all five wardrobe sets render on each pet', (tester) async {
+    final key = GlobalKey();
+    const pets = ['dog', 'cat', 'bunny'];
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(
+      child: RepaintBoundary(key: key, child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (_, look) in petLookPresets)
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              for (final pet in pets)
+                SizedBox.square(dimension: 119, child: PetPortrait(
+                  kind: pet, outfit: look.$1.name,
+                  headwear: look.$2, neckwear: look.$3,
+                )),
+            ]),
+        ],
+      )),
+    ))));
+    final context = key.currentContext!;
+    await tester.runAsync(() async {
+      for (final pet in pets) {
+        await precacheImage(AssetImage('assets/pets/$pet.webp'), context);
+      }
+    });
+    await tester.pumpAndSettle();
+    expect(find.byType(PetPortrait), findsNWidgets(15));
+    expect(tester.takeException(), isNull);
+    final boundary = context.findRenderObject()! as RenderRepaintBoundary;
+    await tester.runAsync(() async {
+      final image = await boundary.toImage(pixelRatio: 2);
+      try {
+        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+        await Directory('build/previews').create(recursive: true);
+        await File('build/previews/pet-wardrobe.png').writeAsBytes(bytes!.buffer.asUint8List());
+      } finally {
+        image.dispose();
+      }
+    });
+  });
+
 }

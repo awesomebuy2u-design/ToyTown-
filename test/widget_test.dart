@@ -7,6 +7,7 @@ import 'package:toytown/main.dart';
 import 'package:toytown/listing.dart';
 import 'package:toytown/toytown_world.dart';
 import 'package:toytown/world_art.dart';
+import 'package:toytown/pet_wardrobe.dart';
 
 void main() {
   setUp(() {
@@ -224,6 +225,35 @@ void main() {
     expect(saved.kind, 'cat');
     expect(saved.outfit, 'coral');
     expect(saved.hat, isTrue);
+    await press('Тепла прогулянка');
+    await press('Кепка');
+    final mixed = tester.widget<PetPortrait>(preview);
+    expect(mixed.outfit, 'knit');
+    expect(mixed.headwear, PetHeadwear.cap);
+    expect(mixed.neckwear, PetNeckwear.scarf);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(world());
+    await tester.pumpAndSettle();
+    await openPet();
+    final layer = tester.widget<PetScene>(find.byType(PetScene));
+    expect((layer.kind, layer.outfit, layer.headwear, layer.neckwear),
+      ('cat', 'knit', PetHeadwear.cap, PetNeckwear.scarf));
+    Future<PetScene> readScene() async {
+      tester.state<ScrollableState>(find.byType(Scrollable).first)
+        .position.jumpTo(0);
+      await tester.pumpAndSettle();
+      return tester.widget<PetScene>(find.byType(PetScene));
+    }
+    await press('🐶 Песик');
+    expect((await readScene()).outfit, 'none');
+    await press('🐱 Котик');
+    expect((await readScene()).outfit, 'knit');
+    await press('Повернути попередній образ');
+    final reset = await readScene();
+    expect(reset.outfit, 'none');
+    expect(reset.headwear, PetHeadwear.none);
     expect(tester.takeException(), isNull);
   });
 
