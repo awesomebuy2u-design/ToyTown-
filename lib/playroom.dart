@@ -59,9 +59,14 @@ enum _Flower {
 }
 
 class PlayroomScreen extends StatefulWidget {
-  const PlayroomScreen({super.key, required this.pet, this.onPlayWithToy})
-    : initialPack = null,
-      startsEvening = false;
+  const PlayroomScreen({
+    super.key,
+    required this.pet,
+    this.onPlayWithToy,
+    this.onTidyComplete,
+  }) : initialPack = null,
+       startsEvening = false,
+       tidyChallenge = false;
 
   const PlayroomScreen.fitting({
     super.key,
@@ -69,10 +74,22 @@ class PlayroomScreen extends StatefulWidget {
     required DecorPack pack,
     required this.startsEvening,
   }) : initialPack = pack,
-       onPlayWithToy = null;
+       onPlayWithToy = null,
+       onTidyComplete = null,
+       tidyChallenge = false;
+
+  const PlayroomScreen.tidy({
+    super.key,
+    required this.pet,
+    required this.onTidyComplete,
+  }) : initialPack = null,
+       startsEvening = false,
+       onPlayWithToy = null,
+       tidyChallenge = true;
 
   final Widget pet;
-  final VoidCallback? onPlayWithToy;
+  final VoidCallback? onPlayWithToy, onTidyComplete;
+  final bool tidyChallenge;
   final DecorPack? initialPack;
   final bool startsEvening;
 
@@ -108,10 +125,62 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
   DecorPack? fittingPack;
   bool fittingEvening = false;
   bool get isFitting => widget.initialPack != null;
+  bool get isTidy => widget.tidyChallenge;
+
+  // Game pieces are never written to the family's room saves.
+  static const tidyStart = Offset(.48, .63);
+  static const tidyChest = Offset(.82, .85);
+  final tidyToys = _RoomToy.values.toList();
+  _RoomToy? carried;
+  bool walking = false;
+  final returnedToys = <_RoomToy>{};
+  int get returned => returnedToys.length;
+  Offset tidyPet = tidyStart;
+
+  Offset tidySpot(int i) =>
+      const [Offset(.19, .72), Offset(.47, .87), Offset(.72, .65)][i];
+
+  Duration get walkDuration => MediaQuery.disableAnimationsOf(context)
+      ? Duration.zero
+      : const Duration(milliseconds: 460);
+
+  Future<void> pickUpTidyToy(_RoomToy toy) async {
+    if (walking || carried != null || returnedToys.contains(toy)) return;
+    final duration = walkDuration;
+    final spot = tidySpot(tidyToys.indexOf(toy));
+    setState(() {
+      walking = true;
+      tidyPet = spot.translate(0, -.07);
+    });
+    await Future<void>.delayed(duration);
+    if (!mounted) return;
+    setState(() {
+      carried = toy;
+      walking = false;
+    });
+  }
+
+  Future<void> putToyInTidyChest() async {
+    if (walking || carried == null) return;
+    final duration = walkDuration;
+    setState(() {
+      walking = true;
+      tidyPet = tidyChest.translate(-.21, -.035);
+    });
+    await Future<void>.delayed(duration);
+    if (!mounted) return;
+    setState(() {
+      returnedToys.add(carried!);
+      carried = null;
+      walking = false;
+    });
+    if (returned == tidyToys.length) widget.onTidyComplete?.call();
+  }
 
   @override
   void initState() {
     super.initState();
+    if (isTidy) tidyToys.shuffle();
     fittingPack = widget.initialPack;
     fittingEvening = widget.startsEvening;
     restore();
@@ -195,7 +264,7 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
   void save() {
     // A fitting edits only this screen's in-memory copy. It never persists
     // changes to positions, toys, flowers, current theme, or light.
-    if (isFitting) return;
+    if (isFitting || isTidy) return;
     final snapshot = jsonEncode({
       'walls': walls.name,
       'lampOn': lampOn,
@@ -636,6 +705,160 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
     ),
   );
 
+  Widget tidyStage() => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 480),
+      child: AspectRatio(
+        aspectRatio: 1.19,
+        child: LayoutBuilder(
+          builder: (context, limits) {
+            final size = limits.biggest;
+            double x(Offset at, double width) => at.dx * size.width - width / 2;
+            double y(Offset at, double height) =>
+                at.dy * size.height - height / 2;
+            return ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  CustomPaint(painter: _RoomPainter(walls)),
+                  for (final (i, toy) in tidyToys.indexed)
+                    if (!returnedToys.contains(toy) && carried != toy)
+                      Positioned(
+                        left: x(tidySpot(i), toySize),
+                        top: y(tidySpot(i), toySize),
+                        child: Tooltip(
+                          message: 'Підібрати: ${toy.label}',
+                          child: Material(
+                            type: MaterialType.transparency,
+                            shape: const CircleBorder(),
+                            child: InkWell(
+                              key: ValueKey('tidy-toy-${toy.name}'),
+                              customBorder: const CircleBorder(),
+                              onTap: walking || carried != null
+                                  ? null
+                                  : () => pickUpTidyToy(toy),
+                              child: toySprite(toy),
+                            ),
+                          ),
+                        ),
+                      ),
+                  AnimatedPositioned(
+                    key: const ValueKey('tidy-pet'),
+                    duration: walkDuration,
+                    curve: Curves.easeInOutCubic,
+                    left: x(tidyPet, pieceSize),
+                    top: y(tidyPet, pieceSize),
+                    child: IgnorePointer(
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          pieceView(_Piece.pet),
+                          if (carried case final toy?)
+                            Positioned(
+                              bottom: -8,
+                              right: -7,
+                              child: Transform.scale(
+                                scale: .67,
+                                child: toySprite(toy),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: x(tidyChest, pieceSize),
+                    top: y(tidyChest, pieceSize),
+                    child: Tooltip(
+                      message: 'Покласти іграшку в скриню',
+                      child: Material(
+                        type: MaterialType.transparency,
+                        borderRadius: BorderRadius.circular(17),
+                        child: InkWell(
+                          key: const ValueKey('tidy-chest'),
+                          borderRadius: BorderRadius.circular(17),
+                          onTap: carried == null || walking
+                              ? null
+                              : putToyInTidyChest,
+                          child: pieceView(
+                            _Piece.chest,
+                            marked: carried != null,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    ),
+  );
+
+  Widget tidyScreen() => Scaffold(
+    backgroundColor: const Color(0xFFFFF8EE),
+    appBar: AppBar(title: const Text('Порядок у кімнаті')),
+    body: SafeArea(
+      child: !ready
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    'У скрині: $returned із ${tidyToys.length}',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                LinearProgressIndicator(value: returned / tidyToys.length),
+                const SizedBox(height: 12),
+                tidyStage(),
+                const SizedBox(height: 14),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    returned == tidyToys.length
+                        ? 'Готово! Касета «Скарби в скрині» в журналі квестів.'
+                        : walking
+                        ? 'Улюбленець у дорозі…'
+                        : carried == null
+                        ? 'Торкнися іграшки на підлозі.'
+                        : 'Тепер торкнися скрині.',
+                  ),
+                ),
+                if (returned == tidyToys.length) ...[
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.icon(
+                        icon: const Icon(Icons.replay_rounded),
+                        label: const Text('Зіграти ще раз'),
+                        onPressed: () => setState(() {
+                          final first = tidyToys.removeAt(0);
+                          tidyToys.add(first);
+                          returnedToys.clear();
+                          tidyPet = tidyStart;
+                        }),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Text('Назад'),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+    ),
+  );
+
   Widget fittingOptions() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
@@ -674,7 +897,9 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
   );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => isTidy ? tidyScreen() : normalScreen();
+
+  Widget normalScreen() => Scaffold(
     backgroundColor: const Color(0xFFFFF8EE),
     appBar: AppBar(
       title: Text(isFitting ? 'Примірка декору' : 'Ігрова кімната'),
@@ -832,6 +1057,23 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
                     ),
                   ],
                 ],
+                if (!isFitting && widget.onTidyComplete != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 16),
+                    child: FilledButton.tonalIcon(
+                      key: const ValueKey('playroom-start-tidy'),
+                      onPressed: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => PlayroomScreen.tidy(
+                            pet: widget.pet,
+                            onTidyComplete: widget.onTidyComplete,
+                          ),
+                        ),
+                      ),
+                      icon: const Icon(Icons.toys_rounded),
+                      label: const Text('Квест «Порядок у кімнаті»'),
+                    ),
+                  ),
                 if (saveFailed)
                   TextButton(
                     onPressed: save,
