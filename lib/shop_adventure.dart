@@ -23,6 +23,16 @@ const _shopGuests = [
   (name: 'Песик Бублик', kind: 'dog', toy: 1, tint: Color(0xffd1ebdf)),
 ];
 
+enum _TrainPaint {
+  mint('М’ятний', Color(0xff5ecbaa)),
+  lilac('Бузковий', Color(0xffbe93e1)),
+  honey('Медовий', Color(0xfff4a542));
+
+  const _TrainPaint(this.label, this.color);
+  final String label;
+  final Color color;
+}
+
 /// The foreground of the town home screen previews the actual playable room.
 class ShopAdventureEntrance extends StatelessWidget {
   const ShopAdventureEntrance({super.key, required this.hero, required this.onPlay});
@@ -173,12 +183,52 @@ class _ShopAdventureState extends State<ShopAdventure>
   int _stock = 0;
   int? _carry;
   int _toyPulse = 0;
+  int _trainCare = 0;
+  _TrainPaint? _trainPaint;
+  int? _trainShelf;
+  bool _carryTrain = false;
+  bool get _trainReady => _trainCare == 2 && _trainPaint != null;
+  bool get _canCareTrain => _ready && _workshop && _trainCare < 2 && !_busy;
+
+  void _careForTrain() {
+    if (!_canCareTrain) return;
+    _go(const Offset(.56, .87), () {
+      _trainCare++;
+      _save();
+    });
+  }
+
+  void _paintTrain(_TrainPaint paint) {
+    if (!_workshop || _trainCare != 2 || _busy) return;
+    _go(const Offset(.56, .87), () {
+      _trainPaint = paint;
+      _save();
+    });
+  }
+
+  void _takeTrainToHall() {
+    if (!_workshop || !_trainReady || _trainShelf != null || _busy) return;
+    _go(const Offset(.23, .80), () {
+      _workshop = false;
+      _carryTrain = true;
+      _feet = const Offset(.81, .82);
+    });
+  }
+
+  void _placeTrain(int shelf, double center) {
+    if (!_carryTrain || !_trainReady || _workshop || _listingRoom || _busy) return;
+    _go(Offset(center, .78), () {
+      _trainShelf = shelf;
+      _carryTrain = false;
+      _save();
+    });
+  }
   int _visits = 0;
   bool _hosting = false;
   int? _guestCarry;
   bool _tryAgain = false;
   bool get _canHost => _ready && _complete && !_workshop && !_listingRoom
-    && _visits < _shopGuests.length;
+    && !_carryTrain && _visits < _shopGuests.length;
   bool get _welcoming => _canHost && _hosting;
   int? get _guestToy => _welcoming ? _shopGuests[_visits].toy : null;
 
@@ -229,6 +279,7 @@ class _ShopAdventureState extends State<ShopAdventure>
     if (_showListings == listings || !_ready || _busy || _listingFlow) return;
     setState(() {
       _showListings = listings;
+      _carryTrain = false;
       _pauseVisits();
     });
     if (listings) _loadInventory();
@@ -317,6 +368,21 @@ class _ShopAdventureState extends State<ShopAdventure>
                   ? visits.clamp(0, _shopGuests.length).toInt() : 0;
               _hallLayout = ShopRoomLayout.fromJson(savedRooms['hall']);
               _workshopLayout = ShopRoomLayout.fromJson(savedRooms['workshop']);
+              final bench = savedRooms['bench'];
+              if (_complete && bench is Map) {
+                final care = bench['care'];
+                _trainCare = care is int ? care.clamp(0, 2).toInt() : 0;
+                if (_trainCare == 2) {
+                  final paint = bench['paint'];
+                  for (final candidate in _TrainPaint.values) {
+                    if (paint == candidate.name) _trainPaint = candidate;
+                  }
+                  final shelf = bench['shelf'];
+                  if (_trainPaint != null && shelf is int) {
+                    _trainShelf = shelf.clamp(0, _hallLayout.count - 1).toInt();
+                  }
+                }
+              }
               final placements = savedRooms['placements'];
               if (placements is List && placements.length == _toys.length) {
                 for (var i = 0; i < _toys.length; i++) {
@@ -340,6 +406,7 @@ class _ShopAdventureState extends State<ShopAdventure>
       jsonEncode({
         'hall': _hallLayout.toJson(), 'workshop': _workshopLayout.toJson(),
         'placements': _placements, 'visits': _visits,
+        'bench': {'care': _trainCare, 'paint': _trainPaint?.name, 'shelf': _trainShelf},
       }),
     ];
     final previous = _pendingWrites[_key] ?? Future<void>.value();
@@ -397,7 +464,15 @@ class _ShopAdventureState extends State<ShopAdventure>
   String get _hint {
     if (!_ready) return 'Відчиняємо крамничку…';
     if (_listingRoom) return 'Торкнися полиці, щоб додати оголошення, або фото, щоб його відкрити. Публікує дорослий.';
-    if (_workshop) return 'Обери фарбу для стін своєї крамнички.';
+    if (_workshop) {
+      if (_trainCare == 0) return 'На верстаку старий потяг. Торкнися його, щоб витерти пил.';
+      if (_trainCare == 1) return 'Тепер прикріпи коліщатко. Торкнися верстака ще раз.';
+      if (!_trainReady) return 'Коліщатка на місці! Обери колір потяга.';
+      return _trainShelf == null
+        ? 'Потяг готовий. Віднеси його на ігрову вітрину!'
+        : 'Потяг уже на вітрині. Можеш змінити його колір.';
+    }
+    if (_carryTrain) return 'Торкнися полиці, щоб поставити потяг на вітрину.';
     if (!_open) return 'Торкнися коробки. ${widget.name} розпакує полицю.';
     if (_carry != null) return 'Торкнися полиці, щоб поставити іграшку.';
     if (_welcoming) {
@@ -417,7 +492,9 @@ class _ShopAdventureState extends State<ShopAdventure>
   }
 
   bool _guideObject(String id) {
-    if (!_ready || _listingRoom || _workshop || _busy) return false;
+    if (!_ready || _listingRoom || _busy) return false;
+    if (_workshop) return id == 'workbench' && _canCareTrain;
+    if (_carryTrain) return false;
     if (!_open) return id == 'box';
     if (_carry != null) return false;
     if (_complete) {
@@ -468,6 +545,9 @@ class _ShopAdventureState extends State<ShopAdventure>
         _workshopLayout = edited;
       } else {
         _hallLayout = edited;
+        if (_trainShelf case final shelf?) {
+          _trainShelf = shelf.clamp(0, edited.count - 1).toInt();
+        }
         for (var i = 0; i < _placements.length; i++) {
           if (_placements[i] >= edited.count) _placements[i] = 0;
         }
@@ -480,6 +560,15 @@ class _ShopAdventureState extends State<ShopAdventure>
     dimension: size,
     child: DimensionalToy(icon: _toys[index].icon, color: _toys[index].color,
       animated: animated, label: null),
+  );
+
+  Widget _train(double size, {bool animate = false}) => SizedBox.square(
+    dimension: size,
+    child: DimensionalToy(
+      icon: Icons.train_rounded,
+      color: _trainPaint?.color ?? const Color(0xff9c8889),
+      animated: animate, label: null,
+    ),
   );
 
   Widget _scene(double width, double height, double viewport) {
@@ -506,6 +595,7 @@ class _ShopAdventureState extends State<ShopAdventure>
             _Prop(kind: 'door', active: _complete),
             !_complete ? null : () => _go(const Offset(.84, .79), () {
               _pauseVisits();
+              _carryTrain = false;
               _workshop = true;
               _feet = const Offset(.32, .86);
             }))),
@@ -546,7 +636,23 @@ class _ShopAdventureState extends State<ShopAdventure>
             at(.32 + shelf * (.65 / _workshopLayout.count), .37,
               .60 / _workshopLayout.count, .35,
               _shelf(shelf, .32 + (shelf + .5) * (.65 / _workshopLayout.count), viewport)),
-          at(.49, .24, .30, .14, const Icon(Icons.brush_rounded, color: Color(0xff895881), size: 36)),
+          at(.43, .64, (viewport * .39) / width, .26,
+            _object('workbench',
+              _trainCare == 0 ? 'Витерти пил з потяга'
+                : _trainCare == 1 ? 'Прикріпити коліщатко' : 'Верстак майстерні',
+              _Workbench(
+                train: _trainShelf == null
+                  ? KeyedSubtree(key: ValueKey((_trainCare, _trainPaint)),
+                    child: _train(viewport * .145, animate: true))
+                  : Icon(Icons.auto_awesome_rounded, size: viewport * .095,
+                    color: const Color(0xfff2a83a)),
+                icon: _trainCare == 0 ? Icons.cleaning_services_rounded
+                  : _trainCare == 1 ? Icons.build_circle_rounded
+                  : Icons.palette_rounded,
+              ),
+              _canCareTrain ? _careForTrain : null,
+            ),
+          ),
         ],
         if (_welcoming)
           at(.025, .77, (viewport * .25) / width, .225,
@@ -584,6 +690,9 @@ class _ShopAdventureState extends State<ShopAdventure>
               if ((_carry ?? _guestCarry) case final toy?)
                 Align(alignment: const Alignment(.79, .60),
                   child: _toy(toy, viewport * .105)),
+              if (_carryTrain)
+                Align(alignment: const Alignment(.79, .60),
+                  child: _train(viewport * .125)),
             ])));
         }),
       ]),
@@ -594,7 +703,8 @@ class _ShopAdventureState extends State<ShopAdventure>
     final localLabel = shelf < _layout.count ? _layout.labels[shelf] : '';
     final label = _listingRoom && localLabel.isEmpty
         ? _inventory.$2.labelAt(shelf) : localLabel;
-    final stocking = !_workshop && !_listingRoom && _carry != null;
+    final stocking = !_workshop && !_listingRoom && (_carry != null || _carryTrain);
+    final showTrain = !_workshop && !_listingRoom && _trainShelf == shelf && _trainReady;
     final single = !_listingRoom && !_workshop && _layout.count == 1;
     final add = _listingRoom && _ready && !_busy && widget.onAddListing != null;
     final realToys = _listingRoom ? _realToys(shelf) : const <Listing>[];
@@ -611,12 +721,13 @@ class _ShopAdventureState extends State<ShopAdventure>
         key: ValueKey(_workshop ? 'shop-workshop-shelf-$shelf' :
           shelf == 0 ? 'shop-adventure-shelf' : 'shop-adventure-shelf-$shelf'),
         behavior: HitTestBehavior.opaque,
-        onHorizontalDragUpdate: single && !_busy && _carry == null
+        onHorizontalDragUpdate: single && !_busy && _carry == null && !_carryTrain
           ? (e) => setState(() => _shelfX = (_shelfX + e.delta.dx / (viewport * _layout.widthFactor))
               .clamp(.29, .66).toDouble()) : null,
         onHorizontalDragEnd: single ? (_) => _save() : null,
         onHorizontalDragCancel: single ? _save : null,
-        onTap: stocking ? () => _go(Offset(center, .78), () {
+        onTap: _carryTrain && stocking ? () => _placeTrain(shelf, center)
+          : stocking ? () => _go(Offset(center, .78), () {
           final toy = _carry;
           if (toy == null) return;
           _stock |= 1 << toy;
@@ -672,6 +783,16 @@ class _ShopAdventureState extends State<ShopAdventure>
                   ))),
               ]),
             ),
+          if (showTrain) Positioned(
+            left: 3, right: 3, bottom: box.maxHeight * .135,
+            height: box.maxHeight * .23,
+            child: Tooltip(
+              message: 'Потяг з майстерні',
+              child: Center(child: _train(
+                math.max(8, math.min(box.maxWidth - 6, viewport * .12)),
+              )),
+            ),
+          ),
           if (objects.isNotEmpty) Positioned(left: 5, right: 5, bottom: box.maxHeight * .35,
             child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
               for (final index in objects)
@@ -729,7 +850,8 @@ class _ShopAdventureState extends State<ShopAdventure>
           ],
         ),
         _ShopGuideBanner(
-          title: _listingRoom ? 'Справжні іграшки' : _workshop ? 'Друга кімната відкрита'
+          title: _listingRoom ? 'Справжні іграшки' : _workshop ? 'Майстерня іграшок'
+            : _carryTrain ? 'Потяг на вітрину'
             : _welcoming ? 'Гість ${_visits + 1} із ${_shopGuests.length}'
             : !_open ? '1 · Відкрий коробку' : _complete ? 'Крамничку відкрито!'
             : '2 · Розклади іграшки',
@@ -795,6 +917,13 @@ class _ShopAdventureState extends State<ShopAdventure>
             contentPadding: EdgeInsets.zero,
           ),
         if (_layout.widthStep > 0) const Text('Проведи вбік по підлозі, щоб оглянути всю кімнату.'),
+        if (_workshop) Wrap(spacing: 8, children: [
+          for (final (mint, label) in const [(false, 'Персикові стіни'), (true, 'М’ятні стіни')])
+            ChoiceChip(label: Text(label), selected: _mint == mint, onSelected: (_) {
+              setState(() => _mint = mint);
+              _save();
+            }),
+        ]),
         FilledButton.tonalIcon(
           key: const ValueKey('shop-edit-room'),
           onPressed: !_ready || _busy ? null : _editRoom,
@@ -811,16 +940,41 @@ class _ShopAdventureState extends State<ShopAdventure>
             icon: const Icon(Icons.family_restroom),
             label: const Text('Попросити опублікувати підписи'),
           ),
-        if (_workshop) Wrap(spacing: 8, children: [
-          for (final (mint, label) in const [(false, 'Персикові стіни'), (true, 'М’ятні стіни')])
-            ChoiceChip(label: Text(label), selected: _mint == mint, onSelected: (_) {
-              setState(() => _mint = mint);
-              _save();
-            }),
-        ]) else if (!_listingRoom) ...[
+        if (_workshop) ...[
+          const SizedBox(height: 10),
+          if (_trainCare < 2)
+            Align(alignment: Alignment.centerLeft, child: FilledButton.tonalIcon(
+              key: const ValueKey('workshop-care'),
+              onPressed: _canCareTrain ? _careForTrain : null,
+              icon: Icon(_trainCare == 0 ? Icons.cleaning_services_rounded : Icons.build_rounded),
+              label: Text(_trainCare == 0 ? 'Витерти пил' : 'Прикріпити коліщатко'),
+            ))
+          else ...[
+            const Text('Колір потяга'),
+            Wrap(spacing: 7, runSpacing: 4, children: [
+              for (final paint in _TrainPaint.values)
+                ChoiceChip(
+                  key: ValueKey('workshop-paint-${paint.name}'),
+                  avatar: CircleAvatar(backgroundColor: paint.color),
+                  label: Text(paint.label),
+                  selected: paint == _trainPaint,
+                  onSelected: _busy ? null : (_) => _paintTrain(paint),
+                ),
+            ]),
+            if (_trainReady && _trainShelf == null)
+              Align(alignment: Alignment.centerLeft, child: FilledButton.icon(
+                key: const ValueKey('workshop-take-train'),
+                onPressed: _busy ? null : _takeTrainToHall,
+                icon: const Icon(Icons.directions_walk_rounded),
+                label: const Text('Віднести на вітрину'),
+              )),
+          ],
+        ] else if (!_listingRoom) ...[
+          if (_trainShelf != null)
+            const Text('Потяг з майстерні вже на ігровій вітрині.'),
           Text('На вітрині: ${_toys.asMap().keys.where((i) => (_stock & (1 << i)) != 0).length} із 3'),
           if (_open && _hallLayout.count == 1) Wrap(spacing: 8, children: [
-            TextButton.icon(onPressed: _busy || _carry != null ? null : () {
+            TextButton.icon(onPressed: _busy || _carry != null || _carryTrain ? null : () {
               setState(() => _shelfX = _shelfX > .45 ? .32 : .60);
               _save();
             }, icon: const Icon(Icons.swap_horiz), label: const Text('Пересунути полицю')),
@@ -833,6 +987,53 @@ class _ShopAdventureState extends State<ShopAdventure>
       ]),
     ))),
   );
+}
+
+class _Workbench extends StatelessWidget {
+  const _Workbench({required this.train, required this.icon});
+
+  final Widget train;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (_, box) {
+    final h = box.maxHeight;
+    final w = box.maxWidth;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Positioned(left: w * .05, right: w * .05, bottom: h * .06, height: h * .25,
+          child: DecoratedBox(decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(50),
+            color: const Color(0x33495a55),
+          )),
+        ),
+        for (final left in [w * .14, w * .72])
+          Positioned(left: left, width: w * .14, bottom: h * .11, height: h * .33,
+            child: DecoratedBox(decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(5),
+              color: const Color(0xff945673),
+            )),
+          ),
+        Positioned(left: 2, right: 2, bottom: h * .34, height: h * .25,
+          child: DecoratedBox(decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(9),
+            gradient: const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xffffd791), Color(0xffb6686e)],
+            ),
+          )),
+        ),
+        Positioned(left: 7, right: 7, bottom: h * .49, height: h * .40,
+          child: Center(child: train)),
+        Positioned(right: 6, top: 4, child: CircleAvatar(
+          backgroundColor: const Color(0xfffff4d7), radius: math.min(14, w * .13),
+          child: Icon(icon, size: math.min(17, w * .16), color: const Color(0xff74455c)),
+        )),
+      ],
+    );
+  });
 }
 
 class _GuestPortrait extends StatelessWidget {
