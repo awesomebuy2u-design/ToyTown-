@@ -51,7 +51,7 @@ class ToyIdentityFields extends StatelessWidget {
         decoration: const InputDecoration(
           labelText: 'Бренд',
           hintText: 'Наприклад, LEGO',
-          border: OutlineInputBorder(),
+          border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(18))),
         ),
       ),
       const SizedBox(height: 6),
@@ -63,7 +63,7 @@ class ToyIdentityFields extends StatelessWidget {
         decoration: const InputDecoration(
           labelText: 'Артикул виробника',
           hintText: 'Наприклад, 60312',
-          border: OutlineInputBorder(),
+          border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(18))),
         ),
       ),
       ListenableBuilder(

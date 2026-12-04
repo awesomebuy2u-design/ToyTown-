@@ -19,9 +19,7 @@ class TownVillage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    Text(openPark == null
-      ? 'Торкнися будиночка, фонтана, вітрячка або сонця.'
-      : 'Торкнися будиночка, фонтана, вітрячка, сонця або ліхтарика.'),
+    const Text('Торкнися будиночка, щоб завітати, або досліди стежки.'),
     const SizedBox(height: 12),
     VillageMap(openToys: openToys, openShop: openShop, openPet: openPet,
       openGames: openGames, openPark: openPark, theme: theme, front: front, balloons: balloons,
@@ -31,7 +29,7 @@ class TownVillage extends StatelessWidget {
     const SizedBox(height: 8),
     DailyPetActivities(petName: petName, portrait: portrait),
     const SizedBox(height: 16),
-    Text('Куди підемо?', style: Theme.of(context).textTheme.titleLarge),
+    Text('Усі місця', style: Theme.of(context).textTheme.titleLarge),
     const SizedBox(height: 8),
     for (final place in [
       ('toys', 'Іграшковий ярмарок', 'Знайди іграшку для дарування, обміну чи купівлі', Icons.toys_rounded, openToys),

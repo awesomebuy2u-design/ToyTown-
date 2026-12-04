@@ -91,6 +91,10 @@ void main() {
     await tester.tap(find.text('Крамнички інших родин'));
     await tester.pumpAndSettle();
     expect(shopVisits, 1);
+    // The parent section is below the map; return to the start of the town first.
+    final townScroll = tester.state<ScrollableState>(find.byType(Scrollable).first);
+    townScroll.position.jumpTo(townScroll.position.minScrollExtent);
+    await tester.pumpAndSettle();
     await visit('toys');
     expect(catalogVisits, 1);
     await visit('shop');
@@ -218,7 +222,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pumpWidget(world());
     await tester.pumpAndSettle();
-    expect(find.text('ToyTown · ⭐ 3'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const ValueKey('world-star-count'))).data, '3');
     await openPet();
     final restored = tester.widget<PetScene>(find.byType(PetScene));
     expect(restored.name, 'Мурчик');
@@ -346,7 +350,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pumpWidget(world());
     await tester.pumpAndSettle();
-    expect(find.text('ToyTown · ⭐ 3'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const ValueKey('world-star-count'))).data, '3');
     await findTasks();
     expect(find.text('Виконано 1 із 3'), findsOneWidget);
     expect(find.text('Нагодувати друга · виконано'), findsOneWidget);
@@ -360,7 +364,9 @@ void main() {
     });
     await tester.pumpWidget(MaterialApp(home: ToyTownWorld(openListings: () {}, openParent: () {})));
     await tester.pumpAndSettle();
-    expect(find.text('ToyTown · ⭐ 0'), findsOneWidget);
-    expect(find.textContaining('Гостьовий прогрес'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const ValueKey('world-star-count'))).data, '0');
+    final guestStatus = find.textContaining('Гостьовий прогрес');
+    await tester.scrollUntilVisible(guestStatus, 190, scrollable: find.byType(Scrollable).first);
+    expect(guestStatus, findsOneWidget);
   });
 }

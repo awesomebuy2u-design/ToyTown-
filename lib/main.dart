@@ -49,8 +49,21 @@ class ToyTownApp extends StatelessWidget {
     theme: ThemeData(
       colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF6C63D9)),
       useMaterial3: true,
-      scaffoldBackgroundColor: const Color(0xFFF8F7FC),
-      cardTheme: const CardThemeData(elevation: 0, margin: EdgeInsets.zero),
+      scaffoldBackgroundColor: const Color(0xfffbf6ee),
+      cardTheme: const CardThemeData(
+        elevation: 0, margin: EdgeInsets.zero, color: Color(0xfffffdf8),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(23))),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true, fillColor: const Color(0xfffffcf6),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(18)),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18),
+          borderSide: const BorderSide(color: Color(0xffd7cccd))),
+      ),
+      navigationBarTheme: const NavigationBarThemeData(
+        backgroundColor: Color(0xfffffbf5),
+        indicatorColor: Color(0xffd5eee0),
+      ),
     ),
     home: const WorldScreen(),
   );
