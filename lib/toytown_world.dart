@@ -21,11 +21,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class ToyTownWorld extends StatefulWidget {
   const ToyTownWorld({super.key, required this.openListings, required this.openParent, this.openShops,
-    this.openParentForShelf, this.openMyListings, this.openPartnerStores, this.openExchanges, this.openWorkshop, this.openToyIdea, this.openReview, this.openChats, this.openOwnListing, this.addShelfToy, this.publishShelfLabels, this.client});
+    this.openParentForShelf, this.openMyListings, this.openPartnerStores, this.openDecorPacks, this.openExchanges, this.openWorkshop, this.openToyIdea, this.openReview, this.openChats, this.openOwnListing, this.addShelfToy, this.publishShelfLabels, this.client});
   final SupabaseClient? client;
   final VoidCallback openListings;
   final VoidCallback openParent;
-  final VoidCallback? openShops, openExchanges, openPartnerStores;
+  final VoidCallback? openShops, openExchanges, openPartnerStores, openDecorPacks;
   final VoidCallback? openMyListings, openChats, openWorkshop;
   final Future<void> Function()? openToyIdea, openReview, openParentForShelf;
   final Future<void> Function(Listing)? openOwnListing;
@@ -938,6 +938,10 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
               TownHomeLink(key: const ValueKey('world-partner-stores'), title: 'Мережеві магазини',
                 subtitle: 'Нові іграшки й ціни · для дорослих', icon: Icons.shopping_bag_outlined,
                 tint: const Color(0xffffdbb3), onTap: widget.openPartnerStores),
+            if (widget.openDecorPacks != null)
+              TownHomeLink(key: const ValueKey('world-decor-packs'), title: 'Набори декору',
+                subtitle: 'Перегляд для дорослих', icon: Icons.palette_outlined,
+                tint: const Color(0xffead9f6), onTap: widget.openDecorPacks),
             if (widget.openMyListings != null)
               TownHomeLink(key: const ValueKey('open-my-listings'), title: 'Мої оголошення',
                 icon: Icons.inventory_2_outlined, tint: const Color(0xffdfd5f7), onTap: widget.openMyListings),

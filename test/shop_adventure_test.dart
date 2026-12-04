@@ -29,7 +29,7 @@ void main() {
     await tester.pumpWidget(game());
     await tester.pumpAndSettle();
     await tap('door');
-    expect(find.text('Пригода 1 · Торгова зала'), findsOneWidget);
+    expect(find.text('1 · Відкрий коробку'), findsOneWidget);
     final start = tester.getCenter(find.byKey(heroKey));
     await tap('box');
     expect(object('box'), findsNothing);

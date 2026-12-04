@@ -102,6 +102,7 @@ void main() {
       await tapKey('shop-room-choice-0-Продам');
       await tapKey('shop-room-save');
       expect(submissions, isEmpty);
+      await tapKey('shop-mode-listings');
       await tapKey('room-request-label-publication');
       expect(find.text('Продам'), findsOneWidget);
       expect(submissions, isEmpty);

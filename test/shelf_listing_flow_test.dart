@@ -128,6 +128,7 @@ void main() {
       await tap('shop-room-more-shelves');
       await tap('shop-room-choice-1-Продам');
       await tap('shop-room-save');
+      await tap('shop-mode-listings');
       await tap('shop-adventure-shelf-1');
       expect(find.text('Полиця 2 · Продам'), findsOneWidget);
       expect(find.text('Сфотографувати іграшку'), findsOneWidget);

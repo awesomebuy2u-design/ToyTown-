@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import 'toytown_world.dart';
 import 'listing.dart';
 import 'listing_identity.dart';
+import 'decor_packs.dart';
 import 'listing_thumbnail.dart';
 import 'listing_photo_viewer.dart';
 import 'listing_photo_upload.dart';
@@ -110,6 +111,9 @@ class WorldScreen extends StatelessWidget {
     openPartnerStores: () => Navigator.of(context).push<void>(MaterialPageRoute(
       builder: (_) => hasBackend ? const AuthGate(partners: true) : const SetupScreen(),
     )),
+    openDecorPacks: () => Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) => hasBackend ? const AuthGate(decorPacks: true) : const SetupScreen(),
+    )),
     openMyListings: () => openOnline(context, 1),
     openReview: () => openOnline(context, 2),
     openToyIdea: () => openToyDraft(context),
@@ -157,9 +161,9 @@ class SetupScreen extends StatelessWidget {
 
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key, this.initialTab = 0, this.shops = false, this.browsing = false,
-    this.exchangeFirst = false, this.contactListing, this.labelRequest, this.partners = false, this.compareListing});
+    this.exchangeFirst = false, this.contactListing, this.labelRequest, this.partners = false, this.compareListing, this.decorPacks = false});
   final int initialTab;
-  final bool shops, browsing, exchangeFirst, partners;
+  final bool shops, browsing, exchangeFirst, partners, decorPacks;
   final Listing? contactListing, compareListing;
   final ({String family, List<String> labels})? labelRequest;
 
@@ -208,6 +212,7 @@ class AuthGate extends StatelessWidget {
               },
             );
           }
+          if (decorPacks) return DecorPacksScreen(close: GuardianScope.of(context)!.close);
           if (partners) return PartnerOffersScreen(client: apiFor(context),
             close: GuardianScope.of(context)?.close);
           if (compareListing case final Listing listing) {
