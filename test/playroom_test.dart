@@ -28,7 +28,11 @@ void main() {
     await tester.pumpAndSettle();
 
     final room = find.byKey(const ValueKey('world-open-playroom'));
+    if (room.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(room, 120, scrollable: find.byType(Scrollable).first);
+    }
     await tester.ensureVisible(room);
+    await tester.pumpAndSettle();
     await tester.tap(room);
     await tester.pumpAndSettle();
     expect(find.byType(PlayroomScreen), findsOneWidget);
@@ -65,7 +69,11 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     final quests = find.byKey(const ValueKey('world-open-quests'));
+    if (quests.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(quests, 120, scrollable: find.byType(Scrollable).first);
+    }
     await tester.ensureVisible(quests);
+    await tester.pumpAndSettle();
     await tester.tap(quests);
     await tester.pumpAndSettle();
     expect(find.text('Касети: 0 із 4'), findsOneWidget);
@@ -107,6 +115,9 @@ void main() {
 
     Future<void> tap(Finder target) async {
       if (target.hitTestable().evaluate().isEmpty) {
+        if (target.evaluate().isEmpty) {
+          await tester.scrollUntilVisible(target, 120, scrollable: find.byType(Scrollable).first);
+        }
         await tester.ensureVisible(target);
         await tester.pumpAndSettle();
       }
@@ -277,6 +288,9 @@ void main() {
         .byWidgetPredicate((widget) => widget is PetPortrait && widget.medal);
     Future<void> open(Finder where) async {
       if (where.hitTestable().evaluate().isEmpty) {
+        if (where.evaluate().isEmpty) {
+          await tester.scrollUntilVisible(where, 120, scrollable: find.byType(Scrollable).first);
+        }
         await tester.ensureVisible(where);
         await tester.pumpAndSettle();
       }
@@ -326,6 +340,9 @@ void main() {
 
     Future<void> tap(Finder target) async {
       if (target.hitTestable().evaluate().isEmpty) {
+        if (target.evaluate().isEmpty) {
+          await tester.scrollUntilVisible(target, 120, scrollable: find.byType(Scrollable).first);
+        }
         await tester.ensureVisible(target);
         await tester.pumpAndSettle();
       }

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'dimensional_toy.dart';
+
 enum _Basket {
   animals('Звірята', Icons.pets_rounded, Color(0xff734b9e)),
   vehicles('Транспорт', Icons.toys_rounded, Color(0xff256e6a)),
@@ -89,10 +91,14 @@ class _ToySortGameState extends State<ToySortGame> {
                       padding: const EdgeInsets.all(18),
                       child: Column(
                         children: [
-                          Icon(
-                            toy.$2,
-                            size: 62,
-                            color: const Color(0xff526081),
+                          SizedBox.square(
+                            dimension: 90,
+                            child: DimensionalToy(
+                              key: ValueKey(toy.$1),
+                              icon: toy.$2,
+                              color: toy.$3.color,
+                              animated: true,
+                            ),
                           ),
                           const SizedBox(height: 8),
                           Text(

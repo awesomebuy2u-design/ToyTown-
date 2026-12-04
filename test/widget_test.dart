@@ -18,7 +18,7 @@ void main() {
   testWidgets('opens town and online setup', (tester) async {
     await tester.pumpWidget(const ToyTownApp());
     await tester.pumpAndSettle();
-    expect(find.text('Містечко іграшок'), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-open-adventure')).hitTestable(), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Кабінет батьків'),
       200,
@@ -71,6 +71,9 @@ void main() {
     await tester.pumpAndSettle();
     Future<void> visit(String destination) async {
       final target = find.byKey(ValueKey('village-door-$destination'));
+      if (target.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(target, 160, scrollable: find.byType(Scrollable).first);
+      }
       await tester.ensureVisible(target);
       await tester.pump();
       await tester.tap(target);
