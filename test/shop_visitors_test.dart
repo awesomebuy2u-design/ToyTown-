@@ -80,7 +80,9 @@ void main() {
     await tap(tester, 'shop-adventure-visitor');
     final badge = find.text('Відзнака «Друзі крамнички»');
     expect(badge, findsOneWidget);
-    expect(find.text('На вітрині: 3 із 3'), findsOneWidget);
+    for (var i = 0; i < 3; i++) {
+      expect(key('shop-shelf-toy-$i'), findsOneWidget);
+    }
     expect(added, isEmpty);
 
     await tester.pumpWidget(const SizedBox.shrink());
