@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -7,6 +8,8 @@ import 'package:uuid/uuid.dart';
 import 'toytown_world.dart';
 import 'listing.dart';
 import 'listing_thumbnail.dart';
+import 'listing_photo_viewer.dart';
+import 'listing_photo_upload.dart';
 import 'listing_draft_submission.dart';
 import 'toy_idea.dart';
 import 'family_shops.dart';
@@ -87,6 +90,7 @@ class WorldScreen extends StatelessWidget {
     openListings: () => openOnline(context, 0, browsing: true),
     openExchanges: () => openOnline(context, 0, browsing: true, exchangeFirst: true),
     openParent: () => openOnline(context, 4),
+    openParentForShelf: () => openOnline(context, 4),
     openShops: () => openOnline(context, 0, shops: true),
     openMyListings: () => openOnline(context, 1),
     openReview: () => openOnline(context, 2),
@@ -98,8 +102,9 @@ class WorldScreen extends StatelessWidget {
       ),
     )),
     openChats: () => openOnline(context, 5),
-    addShelfToy: (shelf) async {
-      await Navigator.of(context).push(MaterialPageRoute<bool>(builder: (_) => AddListingScreen(shelf: shelf)));
+    addShelfToy: (shelf, {label}) async {
+      await Navigator.of(context).push(MaterialPageRoute<bool>(builder: (_) =>
+        AddListingScreen(shelf: shelf, shelfLabel: label)));
     },
     openOwnListing: (item) async {
       await Navigator.of(context).push(MaterialPageRoute<bool>(builder: (_) => ListingDetails(
@@ -149,6 +154,8 @@ class AuthGate extends StatelessWidget {
       final session = db!.auth.currentSession;
       if (session == null) return const AuthScreen();
       if (shops) return FamilyShopsScreen(repository: SupabaseFamilyShopsRepository(db!),
+        detailsBuilder: (item) => ListingDetails(item: item, canContact: false, readOnly: true,
+          requestGuardianContact: (item) => openContactForAdult(context, item)),
         listingBuilder: (item) => ListingCard(item: item, readOnly: true,
           requestGuardianContact: (item) => openContactForAdult(context, item)));
       if (browsing) return Scaffold(
@@ -713,10 +720,11 @@ class _SavedListingsScreenState extends State<SavedListingsScreen> {
 
 class ListingDetails extends StatefulWidget {
   const ListingDetails({super.key, required this.item, required this.canContact, this.readOnly = false,
-    this.onDelete, this.requestGuardianContact, this.closeGuardian});
+    this.onDelete, this.requestGuardianContact, this.closeGuardian, this.signPhoto});
 
   final ValueChanged<Listing>? requestGuardianContact;
   final VoidCallback? closeGuardian;
+  final Future<String> Function(String)? signPhoto;
   final Listing item;
   final bool canContact, readOnly;
   final Future<void> Function()? onDelete;
@@ -749,7 +757,31 @@ class _ListingDetailsState extends State<ListingDetails> {
   Future<String>? loadPhoto() {
     final path = widget.item.photoPath;
     if (path == null || path.isEmpty) return null;
-    return apiFor(context).storage.from('listing-images').createSignedUrl(path, 60);
+    return Future.sync(() => widget.signPhoto?.call(path) ??
+      apiFor(context).storage.from('listing-images').createSignedUrl(path, 60));
+  }
+
+  Widget photoContent(Future<String> source, Widget Function(String) buildImage,
+      VoidCallback retry) => FutureBuilder<String>(
+    future: source,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      final url = snapshot.data;
+      if (url == null || url.isEmpty) return photoError(retry);
+      return buildImage(url);
+    },
+  );
+
+  Widget photoError(VoidCallback retry) => Center(child: TextButton(
+    onPressed: retry, child: const Text('Не вдалося відкрити фото. Повторити'),
+  ));
+
+  void openFullPhoto(String url) {
+    Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) =>
+      _FullListingPhoto(title: widget.item.title, initialUrl: url, reload: loadPhoto),
+    ));
   }
 
   @override
@@ -771,31 +803,19 @@ class _ListingDetailsState extends State<ListingDetails> {
           padding: const EdgeInsets.all(16),
           children: [
             if (photo != null)
-              FutureBuilder<String>(
-                future: photo,
-                builder: (context, snapshot) {
-                  if (snapshot.hasError) {
-                    return TextButton(
-                      onPressed: () => setState(() { photo = loadPhoto(); }),
-                      child: const Text('Не вдалося завантажити фото. Повторити'),
-                    );
-                  }
-                  final url = snapshot.data;
-                  if (url == null) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  return Image.network(
-                    url,
-                    height: 260,
-                    fit: BoxFit.contain,
-                    semanticLabel: 'Фото іграшки',
-                    errorBuilder: (_, __, ___) => TextButton(
-                      onPressed: () => setState(() { photo = loadPhoto(); }),
-                      child: const Text('Не вдалося відкрити фото. Повторити'),
-                    ),
-                  );
-                },
-              )
+              SizedBox(height: 260, child: photoContent(photo!, (url) => Material(
+                color: Theme.of(context).colorScheme.surfaceContainerLow,
+                child: InkWell(
+                  key: const ValueKey('enlarge-listing-photo'),
+                  onTap: () => openFullPhoto(url),
+                  child: Stack(fit: StackFit.expand, children: [
+                    Image.network(url, fit: BoxFit.contain, semanticLabel: 'Фото іграшки',
+                      errorBuilder: (_, __, ___) => photoError(() => setState(() => photo = loadPhoto()))),
+                    const Positioned(right: 10, bottom: 8, child: Chip(
+                      avatar: Icon(Icons.zoom_in), label: Text('Збільшити фото'))),
+                  ]),
+                ),
+              ), () => setState(() => photo = loadPhoto())))
             else
               const Text('Фото не додано'),
             const SizedBox(height: 10),
@@ -807,6 +827,7 @@ class _ListingDetailsState extends State<ListingDetails> {
               if (item.category.isNotEmpty) item.category,
             ].join(' · '), style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600, height: 1.2)),
             const SizedBox(height: 8),
+            if (item.status == 'pending' && !widget.canContact) const StatusChip(status: 'pending'),
             Text(item.description, style: text.bodyMedium?.copyWith(height: 1.25)),
             if (!widget.readOnly && GuardianScope.of(context) != null)
               ListingPartnerOffers(client: apiFor(context), listingId: item.id),
@@ -831,6 +852,40 @@ class _ListingDetailsState extends State<ListingDetails> {
   }
 }
 
+class _FullListingPhoto extends StatefulWidget {
+  const _FullListingPhoto({required this.title, required this.initialUrl, required this.reload});
+  final String title, initialUrl;
+  final Future<String>? Function() reload;
+  @override
+  State<_FullListingPhoto> createState() => _FullListingPhotoState();
+}
+
+class _FullListingPhotoState extends State<_FullListingPhoto> {
+  late Future<String>? url = Future.value(widget.initialUrl);
+
+  @override
+  Widget build(BuildContext context) => ListingPhotoViewer(
+    title: widget.title,
+    photo: FutureBuilder<String>(
+      future: url,
+      builder: (context, snapshot) {
+        Widget retry() => Center(child: FilledButton.tonal(
+          onPressed: () => setState(() => url = widget.reload()),
+          child: const Text('Не вдалося відкрити фото. Повторити'),
+        ));
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final value = snapshot.data;
+        return value == null || value.isEmpty ? retry() : Image.network(
+          value, fit: BoxFit.contain, semanticLabel: 'Фото іграшки',
+          errorBuilder: (_, __, ___) => retry(),
+        );
+      },
+    ),
+  );
+}
+
 Future<void> _startListingChat(BuildContext context, Listing item) async {
   try { final id=await apiFor(context).rpc('start_listing_conversation',params:{'target_listing':item.id});
     if(context.mounted) await Navigator.push(context,MaterialPageRoute(builder:(_)=>ConversationScreen(conversationId:id.toString(),title:item.title, isExchange:item.dealType == 'exchange')));
@@ -844,8 +899,9 @@ class StatusChip extends StatelessWidget {
 }
 
 class AddListingScreen extends StatefulWidget {
-  const AddListingScreen({super.key, this.shelf, this.initialIdea});
+  const AddListingScreen({super.key, this.shelf, this.shelfLabel, this.initialIdea});
   final int? shelf;
+  final String? shelfLabel;
   final ToyIdea? initialIdea;
   @override
   State<AddListingScreen> createState() => _AddListingScreenState();
@@ -855,6 +911,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
   String category = 'Конструктори', condition = 'used', deal = 'gift';
   bool busy = false;
   XFile? photo;
+  Uint8List? submissionPhoto;
   ListingDraftSubmission? submission;
   String? submissionOwner;
   bool get editing => !busy && submission == null;
@@ -864,6 +921,12 @@ class _AddListingScreenState extends State<AddListingScreen> {
   @override
   void initState() {
     super.initState();
+    deal = switch (widget.shelfLabel) {
+      'Дарую' => 'gift',
+      'Обміняю' => 'exchange',
+      'Продам' => 'sale',
+      _ => deal,
+    };
     final idea = widget.initialIdea;
     if (idea != null) {
       title.text = idea.title;
@@ -949,6 +1012,9 @@ class _AddListingScreenState extends State<AddListingScreen> {
     if (toyTitle.length < 2 || settlement.isEmpty) {
       throw const FormatException('Вкажіть назву і місто.');
     }
+    if (widget.shelf != null && photo == null) {
+      throw const FormatException('Зробіть фото іграшки або додайте його з галереї.');
+    }
     final amount = parseToySalePrice(price.text);
     if (deal == 'sale' && amount == null) {
       throw const FormatException('Укажіть ціну в цілих гривнях.');
@@ -965,10 +1031,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
     final familyId = member['family_id'];
     final id = const Uuid().v4();
     final image = photo;
-    final extension = image?.name.toLowerCase().split('.').last;
-    final imageSuffix = extension != null && RegExp(r'^[a-z0-9]{1,8}$').hasMatch(extension)
-        ? '.$extension' : '';
-    final path = image == null ? null : '$familyId/$id$imageSuffix';
+    final path = image == null ? null : '$familyId/$id.png';
 
     return ListingDraftSubmission({
       'id': id, 'family_id': familyId, 'title': toyTitle,
@@ -991,15 +1054,21 @@ class _AddListingScreenState extends State<AddListingScreen> {
         throw const FormatException('Увійдіть в акаунт цієї родини.');
       }
       final draft = submission ?? await prepareDraft(account, userId);
+      if (submission == null && photo != null) {
+        try {
+          submissionPhoto = await listingPhotoPixels(await photo!.readAsBytes());
+        } catch (_) {
+          throw const FormatException('Не вдалося прочитати фото. Зробіть інший знімок або оберіть фото з галереї.');
+        }
+      }
       if (!mounted || account.auth.currentUser?.id != userId) return;
       submissionOwner = userId;
       submission = draft;
-      final selectedPhoto = photo;
       final images = account.storage.from('listing-images');
       await draft.send(
         uploadPhoto: (path) async {
-          final bytes = await selectedPhoto!.readAsBytes();
-          await images.uploadBinary(path, bytes);
+          await images.uploadBinary(path, submissionPhoto!,
+            fileOptions: const FileOptions(contentType: 'image/png'));
         },
         photoExists: images.exists,
         saveDraft: (row) async {
@@ -1027,6 +1096,11 @@ class _AddListingScreenState extends State<AddListingScreen> {
   void dispose() { speech.cancel(); price.dispose(); brand.dispose(); model.dispose(); title.dispose(); description.dispose(); city.dispose(); super.dispose(); }
   @override
   Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: Text(widget.shelf == null ? 'Нова іграшка' : 'Нова іграшка · полиця ${widget.shelf! + 1}')), body: ListView(padding: const EdgeInsets.all(16), children: [
+    if (widget.shelf != null) ...[
+      Text('Полиця ${widget.shelf! + 1}${(widget.shelfLabel ?? '').isEmpty ? '' : ' · ${widget.shelfLabel}'}'),
+      const Text('Після надсилання іграшку побачить родина. Відвідувачі побачать її після підтвердження дорослим.'),
+      const SizedBox(height: 8),
+    ],
     const Text('Сфотографуй тільки іграшку, без облич, адрес чи особистих речей.'),
     const SizedBox(height: 8),
     FilledButton.icon(onPressed: editing ? () => pickPhoto(ImageSource.camera) : null, icon: const Icon(Icons.camera_alt_outlined), label: const Text('Сфотографувати іграшку')),
@@ -1516,6 +1590,7 @@ class MapScreen extends StatelessWidget {
     key: ValueKey(db!.auth.currentUser?.id),
     accountId: db!.auth.currentUser?.id,
     repository: SupabaseFamilyShopsRepository(db!),
+    detailsBuilder: (item) => ListingDetails(item: item, canContact: !readOnly, readOnly: readOnly),
     listingBuilder: (item) => ListingCard(item: item, readOnly: readOnly),
     openCityListings: (city) => Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => Scaffold(

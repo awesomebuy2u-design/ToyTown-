@@ -1,3 +1,6 @@
+import 'listing.dart';
+import 'listing_thumbnail.dart';
+import 'shop_shelves.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -80,11 +83,16 @@ class ShopAdventure extends StatefulWidget {
     required this.hero,
     required this.name,
     this.scope = 'guest',
+    this.loadInventory, this.signPhoto, this.onAddListing, this.onOpenListing,
   });
 
   final Widget hero;
   final String name;
   final String scope;
+  final Future<(List<Listing>, ShopShelfLayout)> Function()? loadInventory;
+  final Future<String> Function(String)? signPhoto;
+  final Future<void> Function(int shelf, String label)? onAddListing;
+  final Future<void> Function(Listing)? onOpenListing;
 
   @override
   State<ShopAdventure> createState() => _ShopAdventureState();
@@ -112,6 +120,51 @@ class _ShopAdventureState extends State<ShopAdventure>
   int _stock = 0;
   int? _carry;
   int _toyPulse = 0;
+  bool _listingFlow = false;
+  bool _inventoryFailed = false;
+  int _inventoryRequest = 0;
+  (List<Listing>, ShopShelfLayout) _inventory = (const [], const ShopShelfLayout());
+
+  Future<void> _loadInventory() async {
+    final loader = widget.loadInventory;
+    if (loader == null) return;
+    final request = ++_inventoryRequest;
+    try {
+      final result = await loader();
+      if (mounted && request == _inventoryRequest) setState(() {
+        _inventory = result;
+        _inventoryFailed = false;
+      });
+    } catch (_) {
+      if (mounted && request == _inventoryRequest) setState(() => _inventoryFailed = true);
+    }
+  }
+
+  Future<void> _runListingFlow(Future<void> Function() action) async {
+    if (_listingFlow || _busy || _carry != null) return;
+    _listingFlow = true;
+    try {
+      await action();
+      if (mounted) await _loadInventory();
+    } finally {
+      _listingFlow = false;
+    }
+  }
+
+  List<Listing> _realToys(int shelf) {
+    final (toys, layout) = _inventory;
+    return [
+      for (var i = 0; i < toys.length; i++)
+        if ((layout.placements[toys[i].id] ?? toys[i].preferredShelf ??
+          i % _hallLayout.count).clamp(0, _hallLayout.count - 1) == shelf) toys[i],
+    ];
+  }
+
+  Future<void> _openShelfListings(int shelf, List<Listing> listings) =>
+    _runListingFlow(() async {
+      final item = await chooseShelfToy(context, 'Полиця ${shelf + 1}', listings);
+      if (mounted && item != null) await widget.onOpenListing?.call(item);
+    });
   VoidCallback? _arrive;
   Future<void> _writes = Future.value();
 
@@ -123,6 +176,7 @@ class _ShopAdventureState extends State<ShopAdventure>
     super.initState();
     _walk.addStatusListener(_finish);
     _restore();
+    _loadInventory();
   }
 
   Future<void> _restore() async {
@@ -353,6 +407,9 @@ class _ShopAdventureState extends State<ShopAdventure>
     final label = _layout.labels[shelf];
     final stocking = !_workshop && _carry != null;
     final single = !_workshop && _layout.count == 1;
+    final add = !_workshop && _ready && !_busy && !stocking && widget.onAddListing != null;
+    final realToys = _workshop ? const <Listing>[] : _realToys(shelf);
+    final photoLoader = widget.signPhoto;
     final objects = [
       if (!_workshop)
         for (var i = 0; i < _toys.length; i++)
@@ -360,7 +417,7 @@ class _ShopAdventureState extends State<ShopAdventure>
     ];
     return Semantics(
       label: label.isEmpty ? 'Полиця ${shelf + 1}' : 'Полиця ${shelf + 1}: $label',
-      button: stocking,
+      button: stocking || add,
       child: GestureDetector(
         key: ValueKey(_workshop ? 'shop-workshop-shelf-$shelf' :
           shelf == 0 ? 'shop-adventure-shelf' : 'shop-adventure-shelf-$shelf'),
@@ -377,7 +434,8 @@ class _ShopAdventureState extends State<ShopAdventure>
           _placements[toy] = shelf;
           _carry = null;
           _save();
-        }) : objects.isNotEmpty ? () => setState(() => _toyPulse++) : null,
+        }) : add ? () => _runListingFlow(() => widget.onAddListing!(shelf, label))
+          : objects.isNotEmpty ? () => setState(() => _toyPulse++) : null,
         child: LayoutBuilder(builder: (_, box) => Stack(fit: StackFit.expand, children: [
           const _Prop(kind: 'shelf'),
           if (label.isNotEmpty) Positioned(left: 4, right: 4, top: box.maxHeight * .09,
@@ -396,12 +454,43 @@ class _ShopAdventureState extends State<ShopAdventure>
                 style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
             ))),
           ),
+          if (add && realToys.isEmpty)
+            Positioned(left: 6, right: 10, bottom: box.maxHeight * .12,
+              child: const IgnorePointer(child: Center(child: Icon(
+                Icons.add_a_photo_outlined, color: Color(0xffffedcf), size: 22,
+              ))),
+            ),
+          if (realToys.isNotEmpty && widget.onOpenListing != null && !stocking)
+            Positioned(left: 5, right: 9, bottom: box.maxHeight * .13,
+              height: box.maxHeight * .25,
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                for (final item in realToys.take(1))
+                  Expanded(child: FittedBox(fit: BoxFit.scaleDown, child: Tooltip(
+                    message: item.status == 'pending' ? '${item.title} · На підтвердженні' : item.title,
+                    child: KeyedSubtree(key: ValueKey('room-listing-${item.id}'),
+                      child: ListingThumbnail(path: item.photoPath,
+                        loadPhoto: photoLoader ?? (_) async => '',
+                        onOpen: () => _runListingFlow(() => widget.onOpenListing!(item)),
+                      ),
+                    ),
+                  ))),
+                if (realToys.length > 1)
+                  Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: FilledButton.tonal(
+                    key: ValueKey('room-shelf-listings-$shelf'),
+                    onPressed: () => _openShelfListings(shelf, realToys),
+                    child: Text('+${realToys.length - 1}'),
+                  ))),
+              ]),
+            ),
           if (objects.isNotEmpty) Positioned(left: 5, right: 5, bottom: box.maxHeight * .35,
             child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
               for (final index in objects)
                 KeyedSubtree(key: ValueKey((index, _toyPulse)),
-                  child: _toy(index, math.max(4, math.min(viewport * .11,
-                    (box.maxWidth - 12) / objects.length)), animated: true)),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: stocking ? null : () => setState(() => _toyPulse++),
+                    child: _toy(index, math.max(4, math.min(viewport * .11,
+                      (box.maxWidth - 12) / objects.length)), animated: true))),
             ]),
           ),
         ])),
@@ -455,6 +544,11 @@ class _ShopAdventureState extends State<ShopAdventure>
               _save();
             }, icon: const Icon(Icons.swap_horiz), label: const Text('Пересунути полицю')),
           ]),
+        ],
+        if (!_workshop && _open && widget.onAddListing != null) ...[
+          const Text('Торкнися полиці, щоб додати оголошення, або фото, щоб його відкрити.'),
+          if (_inventoryFailed) TextButton(onPressed: _loadInventory,
+            child: const Text('Не вдалося завантажити оголошення. Повторити')),
         ],
         if (_saveFailed) TextButton(
           onPressed: _save, child: const Text('Повторити збереження кімнати')),

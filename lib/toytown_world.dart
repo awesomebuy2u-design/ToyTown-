@@ -20,15 +20,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class ToyTownWorld extends StatefulWidget {
   const ToyTownWorld({super.key, required this.openListings, required this.openParent, this.openShops,
-    this.openMyListings, this.openExchanges, this.openWorkshop, this.openToyIdea, this.openReview, this.openChats, this.openOwnListing, this.addShelfToy, this.client});
+    this.openParentForShelf, this.openMyListings, this.openExchanges, this.openWorkshop, this.openToyIdea, this.openReview, this.openChats, this.openOwnListing, this.addShelfToy, this.client});
   final SupabaseClient? client;
   final VoidCallback openListings;
   final VoidCallback openParent;
   final VoidCallback? openShops, openExchanges;
   final VoidCallback? openMyListings, openChats, openWorkshop;
-  final Future<void> Function()? openToyIdea, openReview;
+  final Future<void> Function()? openToyIdea, openReview, openParentForShelf;
   final Future<void> Function(Listing)? openOwnListing;
-  final Future<void> Function(int)? addShelfToy;
+  final Future<void> Function(int, {String? label})? addShelfToy;
 
   @override
   State<ToyTownWorld> createState() => _ToyTownWorldState();
@@ -768,8 +768,44 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     final hero = questPet(quests.medalEquipped);
     final name = petName;
     final scope = accountId ?? 'guest';
+    final client = widget.client;
+    final account = client?.auth.currentUser?.id;
+    final repository = client == null || account == null
+        ? null : SupabaseShopShelvesRepository(client);
     Navigator.of(context).push<void>(MaterialPageRoute(
-      builder: (_) => ShopAdventure(hero: hero, name: name, scope: scope),
+      builder: (_) => StreamBuilder<AuthState>(
+        stream: client?.auth.onAuthStateChange,
+        builder: (_, __) {
+          if (client?.auth.currentUser?.id != account) {
+            return Scaffold(appBar: AppBar(), body: const Center(
+              child: Text('Поверніться до містечка, щоб відкрити свою крамничку.'),
+            ));
+          }
+          return ShopAdventure(hero: hero, name: name, scope: scope,
+            loadInventory: repository == null ? null : () async {
+              final family = familyId;
+              if (family == null || repository.accountId != account) {
+                return (const <Listing>[], const ShopShelfLayout());
+              }
+              final toys = await repository.toys(family);
+              final layout = toys.any((toy) => toy.status == 'approved')
+                  ? await repository.load(family) : const ShopShelfLayout();
+              return (toys, layout);
+            },
+            signPhoto: repository?.photo,
+            onOpenListing: widget.openOwnListing,
+            onAddListing: widget.addShelfToy == null ? null : (shelf, label) async {
+              if (client?.auth.currentUser?.id != account || !mounted) return;
+              if (account == null || familyId == null) {
+                if (widget.openParentForShelf != null) await widget.openParentForShelf!();
+                else widget.openParent();
+                return;
+              }
+              await openShopFlow(() => widget.addShelfToy!(shelf, label: label));
+            },
+          );
+        },
+      ),
     ));
   }
 
@@ -1011,7 +1047,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
               repository: online && familyId != null ? SupabaseShopShelvesRepository(widget.client!) : null,
               familyId: familyId, refreshVersion: shelfRefresh, demo: !online, theme: shopTheme, front: shopFront,
               balloons: decorated, flowers: flowers, awning: awning,
-              onOpen: widget.openOwnListing, onManage: widget.openMyListings, onAdd: widget.addShelfToy),
+              onOpen: widget.openOwnListing, onManage: widget.openMyListings, onAdd: widget.addShelfToy == null ? null : (shelf) => widget.addShelfToy!(shelf)),
             const SizedBox(height:12),
             shopThemes(),
             const SizedBox(height: 12),
