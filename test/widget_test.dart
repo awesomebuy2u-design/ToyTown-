@@ -257,6 +257,61 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('my outfits save, wear and delete without changing the outfit worn', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 700));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    Widget world() => MaterialApp(
+      home: ToyTownWorld(openListings: () {}, openParent: () {}),
+    );
+    Future<void> openPet() async {
+      await tester.pumpWidget(world());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(NavigationDestination).at(1));
+      await tester.pumpAndSettle();
+    }
+    Future<void> top() async {
+      tester.state<ScrollableState>(find.byType(Scrollable).first)
+        .position.jumpTo(0);
+      await tester.pumpAndSettle();
+    }
+    Future<void> press(Finder target) async {
+      await tester.scrollUntilVisible(target, 150, scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    final save = find.byKey(const ValueKey('saved-look-save-1'));
+    final wear = find.byKey(const ValueKey('saved-look-wear-1'));
+    final remove = find.byKey(const ValueKey('saved-look-delete-1'));
+    await openPet();
+    await press(find.text('Джинсовий день'));
+    await press(save);
+    expect(wear, findsOneWidget);
+    expect(tester.widget<FilledButton>(wear).onPressed, isNull);
+    await top();
+    await press(find.text('Після дощу'));
+    await press(save);
+    await tester.tap(find.text('Скасувати'));
+    await tester.pumpAndSettle();
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await openPet();
+    expect(tester.widget<PetScene>(find.byType(PetScene)).outfit, 'raincoat');
+    await press(wear);
+    await top();
+    expect(tester.widget<PetScene>(find.byType(PetScene)).outfit, 'denim');
+    await press(remove);
+    await tester.tap(find.text('Прибрати'));
+    await tester.pumpAndSettle();
+    expect(wear, findsNothing);
+    await top();
+    expect(tester.widget<PetScene>(find.byType(PetScene)).outfit, 'denim');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('guest care tasks restore today and discard yesterday', (tester) async {
     SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.withData({
       'toytown.world.progress': jsonEncode({
