@@ -12,6 +12,7 @@ class FamilyShopsMapScreen extends StatefulWidget {
     super.key,
     required this.repository,
     required this.listingBuilder,
+    this.detailsBuilder,
     this.openCityListings,
     this.accountId,
     this.loadSettlements = SettlementIndex.load,
@@ -20,6 +21,7 @@ class FamilyShopsMapScreen extends StatefulWidget {
 
   final FamilyShopsRepository repository;
   final Widget Function(Listing) listingBuilder;
+  final Widget Function(Listing)? detailsBuilder;
   final void Function(String city)? openCityListings;
   final String? accountId;
   final Future<SettlementIndex> Function() loadSettlements;
@@ -241,6 +243,7 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
             shop: shop,
             repository: widget.repository,
             listingBuilder: widget.listingBuilder,
+            detailsBuilder: widget.detailsBuilder,
           ),
         ),
       );

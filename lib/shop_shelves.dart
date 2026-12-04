@@ -11,7 +11,7 @@ class ShopShelfLayout {
 
   factory ShopShelfLayout.fromMap(Map<String, dynamic> row) {
     final count = ((row['shelf_count'] as num?)?.toInt() ?? 3)
-        .clamp(1, 3)
+        .clamp(1, 4)
         .toInt();
     final positions = <String, int>{};
     if (row['placements'] is Map) {
@@ -118,6 +118,20 @@ class ShelfCabinet extends StatelessWidget {
   final bool showPending;
   final ValueChanged<Listing>? onOpen;
   final Future<String> Function(String)? loadPhoto;
+
+  List<Listing> onShelf(int shelf) => [
+    for (var i = 0; i < items.length; i++)
+      if (layout.shelfFor(items[i].id, i, items[i].preferredShelf) == shelf) items[i],
+  ];
+
+  Future<void> openShelf(BuildContext context, int shelf) async {
+    if (onAdd != null) {
+      onAdd!(shelf);
+    } else if (onOpen != null) {
+      final choice = await chooseShelfToy(context, 'Полиця ${shelf + 1}', onShelf(shelf));
+      if (context.mounted && choice != null) onOpen!(choice);
+    }
+  }
 
   Widget toy(Listing item) {
     final tile = SizedBox(
@@ -247,7 +261,12 @@ class ShelfCabinet extends StatelessWidget {
             onWillAcceptWithDetails: (details) =>
                 editable && items.any((item) => item.id == details.data),
             onAcceptWithDetails: (details) => onMove?.call(details.data, shelf),
-            builder: (context, candidates, rejected) => Container(
+            builder: (context, candidates, rejected) => GestureDetector(
+              key: ValueKey('tap-toy-shelf-$shelf'),
+              behavior: HitTestBehavior.opaque,
+              onTap: onAdd != null || (onOpen != null && onShelf(shelf).isNotEmpty)
+                  ? () => openShelf(context, shelf) : null,
+              child: Container(
               key: ValueKey('toy-shelf-$shelf'),
               margin: const EdgeInsets.only(top: 14),
               decoration: BoxDecoration(
@@ -275,10 +294,7 @@ class ShelfCabinet extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  if (![
-                    for (var i = 0; i < items.length; i++)
-                      if (layout.shelfFor(items[i].id, i, items[i].preferredShelf) == shelf) items[i],
-                  ].isNotEmpty)
+                  if (onShelf(shelf).isEmpty)
                     const SizedBox(
                       height: 88,
                       child: Center(
@@ -300,15 +316,36 @@ class ShelfCabinet extends StatelessWidget {
                     spacing: 8,
                     runSpacing: 12,
                     children: [
-                      for (var i = 0; i < items.length; i++)
-                        if (layout.shelfFor(items[i].id, i, items[i].preferredShelf) == shelf)
-                          toy(items[i]),
+                      for (final item in onShelf(shelf)) toy(item),
                     ],
                   ),
                 ],
               ),
             ),
-          ),
+          )),
+      ],
+    ),
+  );
+}
+
+/// A shelf with one toy opens immediately; a shared shelf lets visitors choose.
+Future<Listing?> chooseShelfToy(BuildContext context, String title, List<Listing> items) {
+  if (items.length < 2) return Future.value(items.firstOrNull);
+  return showModalBottomSheet<Listing>(
+    context: context,
+    useSafeArea: true,
+    builder: (context) => ListView(
+      shrinkWrap: true,
+      padding: const EdgeInsets.only(top: 12, bottom: 24),
+      children: [
+        ListTile(title: Text(title, style: Theme.of(context).textTheme.titleLarge)),
+        for (final item in items) ListTile(
+          key: ValueKey('choose-shelf-listing-${item.id}'),
+          leading: const Icon(Icons.toys_outlined),
+          title: Text(item.title),
+          subtitle: item.status == 'pending' ? const Text('На підтвердженні') : null,
+          onTap: () => Navigator.pop(context, item),
+        ),
       ],
     ),
   );
@@ -655,7 +692,11 @@ class _OwnShopShelvesState extends State<OwnShopShelves> {
         items = toys;
         hasInventory = true;
         layout = ShopShelfLayout(
-          shelfCount: loaded.shelfCount,
+          shelfCount: toys.fold(loaded.shelfCount, (count, toy) {
+            final requested = toy.preferredShelf;
+            return toy.status == 'pending' && requested != null && requested >= count
+                ? (requested + 1).clamp(count, 4).toInt() : count;
+          }),
           placements: {
             for (final entry in loaded.placements.entries)
               if (toys.any((toy) => toy.id == entry.key))
@@ -821,7 +862,7 @@ class _OwnShopShelvesState extends State<OwnShopShelves> {
             Wrap(
               spacing: 8,
               children: [
-                for (var count = 1; count <= 3; count++)
+                for (var count = 1; count <= 4; count++)
                   ChoiceChip(
                     label: Text('$count ${count == 1 ? 'полиця' : 'полиці'}'),
                     selected: count == layout.shelfCount,

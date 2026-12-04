@@ -48,7 +48,7 @@ begin
   begin perform public.finish_guardian_setup(challenge,'555111'); raise exception 'Unverified PIN enrollment accepted';
   exception when insufficient_privilege then null; end;
   insert into public.listings(family_id,title,description,category,condition,deal_type,city,price,preferred_shelf)
-    values(f,'Shop draft','Complete set','Конструктори','new','sale','Полтава',250,2)
+    values(f,'Shop draft','Complete set','Конструктори','new','sale','Полтава',250,3)
     returning id into b;
   insert into public.listings(id,family_id,title,condition,deal_type,city,preferred_shelf)
     values(b,f,'Duplicate draft','used','gift','Полтава',0) on conflict(id) do nothing;
@@ -88,9 +88,12 @@ begin
   if token is null then raise exception 'Verified PIN rejected'; end if;
   perform set_config('request.headers',jsonb_build_object('x-toytown-guardian',token)::text,true);
   if not private.guardian_valid() then raise exception 'Guardian proof rejected'; end if;
+  insert into public.family_shop_layouts values(f,1,'{}')
+    on conflict(family_id) do update set shelf_count=1,placements='{}';
   perform public.approve_listing(b,true,'Checked by an adult');
-  if (select placements->>b::text from public.family_shop_layouts where family_id=f) is distinct from '2'
-    then raise exception 'Approval lost the requested shelf'; end if;
+  if (select placements->>b::text from public.family_shop_layouts where family_id=f) is distinct from '3'
+    or (select shelf_count from public.family_shop_layouts where family_id=f) is distinct from 4
+    then raise exception 'Approval lost the requested fourth shelf'; end if;
   perform public.hide_own_exchange_agreement(a); perform public.hide_own_exchange_agreement(a);
   if (select count(*) from public.my_hidden_exchange_agreements())<>1 then raise exception 'Agreement hiding failed'; end if;
   if (select count(*) from public.partner_offers(item))<>1 then raise exception 'Incorrect partner matching or expiry'; end if;
@@ -102,6 +105,8 @@ begin
       and category='Конструктори' and condition='new' and deal_type='sale' and price=250)
     or not exists(select 1 from public.family_shop_listings(f,50,0) where id=b)
     then raise exception 'Approval did not publish the complete listing for the other family'; end if;
+  if (public.family_shop_layout(f)->'placements'->>b::text) is distinct from '3'
+    then raise exception 'Visitors cannot see the approved fourth-shelf placement'; end if;
   if private.guardian_valid() or exists(select 1 from public.saved_listings)
     or exists(select 1 from public.my_hidden_exchange_agreements()) then raise exception 'Family isolation failed'; end if;
   perform set_config('request.jwt.claim.sub',u::text,true);

@@ -50,9 +50,10 @@ class SupabaseFamilyShopsRepository implements FamilyShopsRepository {
 }
 
 class FamilyShopsScreen extends StatefulWidget {
-  const FamilyShopsScreen({super.key, required this.repository, required this.listingBuilder});
+  const FamilyShopsScreen({super.key, required this.repository, required this.listingBuilder, this.detailsBuilder});
   final FamilyShopsRepository repository;
   final Widget Function(Listing) listingBuilder;
+  final Widget Function(Listing)? detailsBuilder;
   @override
   State<FamilyShopsScreen> createState() => _FamilyShopsScreenState();
 }
@@ -92,7 +93,7 @@ class _FamilyShopsScreenState extends State<FamilyShopsScreen> {
   }
 
   void visit(PublicFamilyShop shop) => Navigator.of(context).push(MaterialPageRoute<void>(
-    builder: (_) => FamilyShopScreen(shop: shop, repository: widget.repository, listingBuilder: widget.listingBuilder)));
+    builder: (_) => FamilyShopScreen(shop: shop, repository: widget.repository, listingBuilder: widget.listingBuilder, detailsBuilder: widget.detailsBuilder)));
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -129,10 +130,11 @@ class _FamilyShopsScreenState extends State<FamilyShopsScreen> {
 }
 
 class FamilyShopScreen extends StatefulWidget {
-  const FamilyShopScreen({super.key, required this.shop, required this.repository, required this.listingBuilder});
+  const FamilyShopScreen({super.key, required this.shop, required this.repository, required this.listingBuilder, this.detailsBuilder});
   final PublicFamilyShop shop;
   final FamilyShopsRepository repository;
   final Widget Function(Listing) listingBuilder;
+  final Widget Function(Listing)? detailsBuilder;
   @override
   State<FamilyShopScreen> createState() => _FamilyShopScreenState();
 }
@@ -181,9 +183,10 @@ class _FamilyShopScreenState extends State<FamilyShopScreen> {
             theme: shop.theme, front: shop.front, balloons: shop.balloons,
             flowers: shop.flowers, awning: shop.awning,
             loadPhoto: (path) async => await widget.repository.photo(path) ?? '',
-            onOpen: (item) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => Scaffold(
-              appBar: AppBar(title: Text(item.title)),
-              body: SingleChildScrollView(padding: const EdgeInsets.all(16), child: widget.listingBuilder(item)))))),
+            onOpen: (item) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) =>
+              widget.detailsBuilder?.call(item) ?? Scaffold(
+                appBar: AppBar(title: Text(item.title)),
+                body: SingleChildScrollView(padding: const EdgeInsets.all(16), child: widget.listingBuilder(item)))))),
           const SizedBox(height: 12),
           Text('Опубліковані іграшки', style: Theme.of(context).textTheme.titleLarge),
           if (loading) const Center(child: CircularProgressIndicator()),
