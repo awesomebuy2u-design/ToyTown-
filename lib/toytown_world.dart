@@ -20,15 +20,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class ToyTownWorld extends StatefulWidget {
   const ToyTownWorld({super.key, required this.openListings, required this.openParent, this.openShops,
-    this.openParentForShelf, this.openMyListings, this.openExchanges, this.openWorkshop, this.openToyIdea, this.openReview, this.openChats, this.openOwnListing, this.addShelfToy, this.client});
+    this.openParentForShelf, this.openMyListings, this.openPartnerStores, this.openExchanges, this.openWorkshop, this.openToyIdea, this.openReview, this.openChats, this.openOwnListing, this.addShelfToy, this.publishShelfLabels, this.client});
   final SupabaseClient? client;
   final VoidCallback openListings;
   final VoidCallback openParent;
-  final VoidCallback? openShops, openExchanges;
+  final VoidCallback? openShops, openExchanges, openPartnerStores;
   final VoidCallback? openMyListings, openChats, openWorkshop;
   final Future<void> Function()? openToyIdea, openReview, openParentForShelf;
   final Future<void> Function(Listing)? openOwnListing;
   final Future<void> Function(int, {String? label})? addShelfToy;
+  final Future<void> Function(String family, List<String> labels)? publishShelfLabels;
 
   @override
   State<ToyTownWorld> createState() => _ToyTownWorldState();
@@ -794,6 +795,16 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
             },
             signPhoto: repository?.photo,
             onOpenListing: widget.openOwnListing,
+            onPublishLabels: account == null || widget.publishShelfLabels == null ? null : (labels) async {
+              if (!mounted || client?.auth.currentUser?.id != account) return;
+              final family = familyId;
+              if (family == null) {
+                if (widget.openParentForShelf != null) await widget.openParentForShelf!();
+                else widget.openParent();
+                return;
+              }
+              await openShopFlow(() => widget.publishShelfLabels!(family, labels));
+            },
             onAddListing: widget.addShelfToy == null ? null : (shelf, label) async {
               if (client?.auth.currentUser?.id != account || !mounted) return;
               if (account == null || familyId == null) {
@@ -920,6 +931,15 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
               icon: const Icon(Icons.swap_horiz_rounded),
               label: const Text('Обмін іграшками'),
             ),
+            if (widget.openPartnerStores != null)
+              Card(child: ListTile(
+                key: const ValueKey('world-partner-stores'),
+                leading: const Icon(Icons.shopping_bag_outlined),
+                title: const Text('Мережеві магазини'),
+                subtitle: const Text('Нові іграшки й ціни · для дорослих'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: widget.openPartnerStores,
+              )),
             FilledButton.icon(
               key: const ValueKey('world-open-games'),
               onPressed: () => showTab(3),

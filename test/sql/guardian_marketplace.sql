@@ -22,12 +22,16 @@ begin
     values(store_id,'Verified','https://shop.example/toy',true,'toy','a1',9900,now(),true),
     (store_id,'Different','https://shop.example/other',true,'toy','b2',5000,now(),true),
     (store_id,'Old','https://shop.example/old',true,'toy','a1',1000,now()-interval '25 hours',true);
+  update public.partner_products set image_url='https://images.example/new-toy.png'
+    where public.partner_products.store_id=guardian_marketplace.store_id and title='Verified';
   execute 'set local role service_role';
   result:=public.replace_partner_feed(store_id,now()-interval '2 minutes',
     '[{"source_id":"prev","title":"Previous","url":"https://shop.example/prev","price":9000,"available":true}]'::jsonb);
   if result<>1 then raise exception 'Partner feed import failed'; end if;
-  result:=public.replace_partner_feed(store_id,now()-interval '1 minute',
-    '[{"source_id":"next","title":"Next","url":"https://shop.example/next","price":10000,"available":true}]'::jsonb);
+  result:=public.replace_partner_catalog(store_id,now()-interval '1 minute',
+    '[{"source_id":"next","title":"Next","url":"https://shop.example/next","price":10000,"available":true,"image":"https://images.example/next.png"}]'::jsonb);
+  if not exists(select 1 from public.partner_products where source_id='next' and image_url='https://images.example/next.png')
+    then raise exception 'Partner photo was not imported'; end if;
   if result<>1 or exists(select 1 from public.partner_products p where p.store_id=guardian_marketplace.store_id and source_id='prev' and is_active)
     then raise exception 'Partner feed retained a removed offer'; end if;
   begin
@@ -56,6 +60,15 @@ begin
     raise exception 'Retried child draft overwrote its original submission';
   end if;
   begin
+    perform public.publish_family_shop_labels(f,'["Unsafe draft"]');
+    raise exception 'Child published a public shelf label without adult approval';
+  exception when insufficient_privilege then null; end;
+  begin
+    insert into public.family_shop_layouts(family_id, shelf_count, labels)
+      values (f,1,'["Bypass"]') on conflict(family_id) do update set labels=excluded.labels;
+    raise exception 'Direct label write bypassed adult approval';
+  exception when insufficient_privilege then null; end;
+  begin
     perform public.approve_listing(b,true);
     raise exception 'Draft published from child mode';
   exception when insufficient_privilege then null; end;
@@ -66,6 +79,8 @@ begin
     then raise exception 'Another family could see the pending draft'; end if;
   perform set_config('request.jwt.claim.sub',u::text,true);
   perform set_config('request.jwt.claims',claims::text,true);
+  if exists(select 1 from public.partner_storefronts()) or exists(select 1 from public.partner_offers_v2())
+    then raise exception 'Child accessed partner offers'; end if;
   if exists(select 1 from public.exchange_agreements) or exists(select 1 from public.partner_offers()) then raise exception 'Child accessed adult data'; end if;
   begin perform public.delete_own_listing(item); raise exception 'Child removed listing'; exception when insufficient_privilege then null; end;
   begin perform public.start_listing_conversation(item); raise exception 'Child opened conversation'; exception when insufficient_privilege then null; end;
@@ -94,9 +109,30 @@ begin
   if (select placements->>b::text from public.family_shop_layouts where family_id=f) is distinct from '3'
     or (select shelf_count from public.family_shop_layouts where family_id=f) is distinct from 4
     then raise exception 'Approval lost the requested fourth shelf'; end if;
+  perform public.publish_family_shop_labels(f,'["Дарую","Продам","","Моя колекція"]');
+  begin
+    perform public.publish_family_shop_labels(g,'["Чужа полиця"]');
+    raise exception 'Guardian changed another family’s labels';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.publish_family_shop_labels(f,'["WWW.site.ua"]');
+    raise exception 'A public shelf label accepted a link';
+  exception when invalid_parameter_value then null; end;
+  insert into public.family_shop_layouts(family_id,shelf_count,placements)
+    values(f,4,jsonb_build_object(b::text,3))
+    on conflict(family_id) do update set
+      family_id=excluded.family_id,shelf_count=excluded.shelf_count,placements=excluded.placements;
+  if public.family_shop_layout(f)->'labels' is distinct from '["Дарую","Продам","","Моя колекція"]'::jsonb
+    then raise exception 'Legacy layout save removed the published names'; end if;
   perform public.hide_own_exchange_agreement(a); perform public.hide_own_exchange_agreement(a);
   if (select count(*) from public.my_hidden_exchange_agreements())<>1 then raise exception 'Agreement hiding failed'; end if;
   if (select count(*) from public.partner_offers(item))<>1 then raise exception 'Incorrect partner matching or expiry'; end if;
+  if (select count(*) from public.partner_storefronts()) <> 1
+    or (select count(*) from public.partner_offers_v2(item,'',0,store_id)) <> 1
+    or (select image_url from public.partner_offers_v2(item,'',0,store_id)) is distinct from 'https://images.example/new-toy.png'
+    or exists(select 1 from public.partner_offers_v2(item,'',0,g))
+    or exists(select 1 from public.partner_offers_v2(b))
+    then raise exception 'Partner storefront filtering, approved condition, or exact photo matching failed'; end if;
   if not public.touch_guardian() then raise exception 'Guardian renewal failed'; end if;
   perform set_config('request.jwt.claim.sub',v::text,true);
   perform set_config('request.jwt.claims',jsonb_build_object('session_id',other)::text,true);
@@ -105,6 +141,8 @@ begin
       and category='Конструктори' and condition='new' and deal_type='sale' and price=250)
     or not exists(select 1 from public.family_shop_listings(f,50,0) where id=b)
     then raise exception 'Approval did not publish the complete listing for the other family'; end if;
+  if public.family_shop_layout(f)->'labels'->>3 is distinct from 'Моя колекція'
+    then raise exception 'Visitors cannot see the published custom shelf name'; end if;
   if (public.family_shop_layout(f)->'placements'->>b::text) is distinct from '3'
     then raise exception 'Visitors cannot see the approved fourth-shelf placement'; end if;
   if private.guardian_valid() or exists(select 1 from public.saved_listings)

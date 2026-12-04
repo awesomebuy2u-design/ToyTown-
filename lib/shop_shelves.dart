@@ -5,9 +5,15 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'listing.dart';
 
 class ShopShelfLayout {
-  const ShopShelfLayout({this.shelfCount = 3, this.placements = const {}});
+  const ShopShelfLayout({this.shelfCount = 3, this.placements = const {}, this.labels = const []});
   final int shelfCount;
   final Map<String, int> placements;
+  final List<String> labels;
+  String labelAt(int index) => index < labels.length ? labels[index] : '';
+  String titleAt(int index) {
+    final label = labelAt(index);
+    return label.isEmpty ? 'Полиця ${index + 1}' : 'Полиця ${index + 1} · $label';
+  }
 
   factory ShopShelfLayout.fromMap(Map<String, dynamic> row) {
     final count = ((row['shelf_count'] as num?)?.toInt() ?? 3)
@@ -24,7 +30,12 @@ class ShopShelfLayout {
         }
       }
     }
-    return ShopShelfLayout(shelfCount: count, placements: positions);
+    final rawLabels = row['labels'];
+    return ShopShelfLayout(shelfCount: count, placements: positions, labels: [
+      if (rawLabels is List)
+        for (final label in rawLabels.take(count))
+          label is String ? String.fromCharCodes(label.trim().runes.take(24)) : '',
+    ]);
   }
   int shelfFor(String id, int index, [int? preferred]) =>
       placements[id]?.clamp(0, shelfCount - 1).toInt() ?? preferred?.clamp(0, shelfCount - 1).toInt() ?? index % shelfCount;
@@ -128,7 +139,7 @@ class ShelfCabinet extends StatelessWidget {
     if (onAdd != null) {
       onAdd!(shelf);
     } else if (onOpen != null) {
-      final choice = await chooseShelfToy(context, 'Полиця ${shelf + 1}', onShelf(shelf));
+      final choice = await chooseShelfToy(context, layout.titleAt(shelf), onShelf(shelf));
       if (context.mounted && choice != null) onOpen!(choice);
     }
   }
@@ -274,7 +285,12 @@ class ShelfCabinet extends StatelessWidget {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: candidates.isEmpty
-                      ? [Colors.white.withValues(alpha: .9), const Color(0xFFFFF4DE)]
+                      ? [Colors.white.withValues(alpha: .93), switch (layout.labelAt(shelf)) {
+                          'Дарую' => const Color(0xffffe7b2),
+                          'Обміняю' => const Color(0xffd8f0e4),
+                          'Продам' => const Color(0xffeee0f5),
+                          _ => const Color(0xFFFFF4DE),
+                        }]
                       : [const Color(0xFFD9F9E6), const Color(0xFFB6DFCC)],
                 ),
                 borderRadius: BorderRadius.circular(12),
@@ -287,7 +303,8 @@ class ShelfCabinet extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Полиця ${shelf + 1}',
+                    layout.titleAt(shelf),
+                    key: ValueKey('shelf-title-$shelf'),
                     style: const TextStyle(
                       color: Color(0xFF725540),
                       fontSize: 12,
@@ -697,6 +714,7 @@ class _OwnShopShelvesState extends State<OwnShopShelves> {
             return toy.status == 'pending' && requested != null && requested >= count
                 ? (requested + 1).clamp(count, 4).toInt() : count;
           }),
+          labels: (values.last as ShopShelfLayout).labels,
           placements: {
             for (final entry in loaded.placements.entries)
               if (toys.any((toy) => toy.id == entry.key))
@@ -719,6 +737,7 @@ class _OwnShopShelvesState extends State<OwnShopShelves> {
     if (busy || loading || !connected || !hasInventory) return;
     next = ShopShelfLayout(
       shelfCount: next.shelfCount,
+      labels: layout.labels,
       placements: {
         for (var i = 0; i < items.length; i++)
           items[i].id: next.shelfFor(items[i].id, i, items[i].preferredShelf),

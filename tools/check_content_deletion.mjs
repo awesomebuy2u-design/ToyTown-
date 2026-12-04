@@ -28,6 +28,8 @@ try {
     'supabase/migrations/20261127055516_toytown_1_0_16_guardian_marketplace.sql',
     'supabase/migrations/20261128121910_guardian_four_digit_pins.sql',
     'supabase/migrations/20261204115327_four_listing_shelves.sql',
+    'supabase/migrations/20261204121349_public_shop_labels.sql',
+    'supabase/migrations/20261204121549_retail_storefronts.sql',
     'test/sql/guardian_marketplace.sql',
   ]) {
     try {

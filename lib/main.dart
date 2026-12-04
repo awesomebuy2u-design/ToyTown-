@@ -10,6 +10,7 @@ import 'listing.dart';
 import 'listing_thumbnail.dart';
 import 'listing_photo_viewer.dart';
 import 'listing_photo_upload.dart';
+import 'shelf_label_approval.dart';
 import 'listing_draft_submission.dart';
 import 'toy_idea.dart';
 import 'family_shops.dart';
@@ -92,6 +93,9 @@ class WorldScreen extends StatelessWidget {
     openParent: () => openOnline(context, 4),
     openParentForShelf: () => openOnline(context, 4),
     openShops: () => openOnline(context, 0, shops: true),
+    openPartnerStores: () => Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) => hasBackend ? const AuthGate(partners: true) : const SetupScreen(),
+    )),
     openMyListings: () => openOnline(context, 1),
     openReview: () => openOnline(context, 2),
     openToyIdea: () => openToyDraft(context),
@@ -106,6 +110,9 @@ class WorldScreen extends StatelessWidget {
       await Navigator.of(context).push(MaterialPageRoute<bool>(builder: (_) =>
         AddListingScreen(shelf: shelf, shelfLabel: label)));
     },
+    publishShelfLabels: (family, labels) => Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => AuthGate(labelRequest: (family: family, labels: labels))),
+    ),
     openOwnListing: (item) async {
       await Navigator.of(context).push(MaterialPageRoute<bool>(builder: (_) => ListingDetails(
         item: item, canContact: false, readOnly: true,
@@ -136,10 +143,11 @@ class SetupScreen extends StatelessWidget {
 
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key, this.initialTab = 0, this.shops = false, this.browsing = false,
-    this.exchangeFirst = false, this.contactListing});
+    this.exchangeFirst = false, this.contactListing, this.labelRequest, this.partners = false, this.compareListing});
   final int initialTab;
-  final bool shops, browsing, exchangeFirst;
-  final Listing? contactListing;
+  final bool shops, browsing, exchangeFirst, partners;
+  final Listing? contactListing, compareListing;
+  final ({String family, List<String> labels})? labelRequest;
 
   void openContactForAdult(BuildContext context, Listing item) {
     Navigator.of(context).push<void>(MaterialPageRoute(
@@ -154,7 +162,7 @@ class AuthGate extends StatelessWidget {
       final session = db!.auth.currentSession;
       if (session == null) return const AuthScreen();
       if (shops) return FamilyShopsScreen(repository: SupabaseFamilyShopsRepository(db!),
-        detailsBuilder: (item) => ListingDetails(item: item, canContact: false, readOnly: true,
+        detailsBuilder: (item) => ListingDetails(item: item, canContact: false, readOnly: true, showComparison: true,
           requestGuardianContact: (item) => openContactForAdult(context, item)),
         listingBuilder: (item) => ListingCard(item: item, readOnly: true,
           requestGuardianContact: (item) => openContactForAdult(context, item)));
@@ -173,6 +181,26 @@ class AuthGate extends StatelessWidget {
           authOptions: const AuthClientOptions(autoRefreshToken: false),
           accessToken: () async => db!.auth.currentSession?.accessToken),
         home: (context) {
+          final request = labelRequest;
+          if (request != null) {
+            final guardian = GuardianScope.of(context)!;
+            return ShelfLabelApprovalScreen(
+              labels: request.labels,
+              close: guardian.close,
+              publish: (labels) async {
+                await guardian.client.rpc('publish_family_shop_labels', params: {
+                  'target_shop': request.family, 'shelf_labels': labels,
+                });
+              },
+            );
+          }
+          if (partners) return PartnerOffersScreen(client: apiFor(context),
+            close: GuardianScope.of(context)?.close);
+          if (compareListing case final Listing listing) {
+            final guardian = GuardianScope.of(context)!;
+            return GuardianToyPriceScreen(client: guardian.client, listingId: listing.id,
+              title: listing.title, usedPrice: listing.price, close: guardian.close);
+          }
           final item = contactListing;
           if (item == null) return HomeShell(initialTab: initialTab);
           return ListingDetails(item: item, canContact: true,
@@ -430,6 +458,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
                     builder: (_) => FamilyShopsScreen(
                       repository: SupabaseFamilyShopsRepository(db!),
+                      detailsBuilder: (item) => ListingDetails(item: item,
+                        canContact: !widget.readOnly, readOnly: widget.readOnly, showComparison: true,
+                        requestGuardianContact: widget.requestGuardianContact),
                       listingBuilder: (item) => ListingCard(item: item, readOnly: widget.readOnly,
                         requestGuardianContact: widget.requestGuardianContact),
                     ),
@@ -597,6 +628,7 @@ class _ListingCardState extends State<ListingCard> {
     final deleted = await Navigator.of(context).push<bool>(MaterialPageRoute<bool>(
       builder: (_) => ListingDetails(
         item: widget.item,
+        showComparison: !widget.showStatus,
         canContact: !widget.showStatus && !widget.readOnly,
         readOnly: widget.readOnly,
         onDelete: widget.onDelete,
@@ -720,13 +752,13 @@ class _SavedListingsScreenState extends State<SavedListingsScreen> {
 
 class ListingDetails extends StatefulWidget {
   const ListingDetails({super.key, required this.item, required this.canContact, this.readOnly = false,
-    this.onDelete, this.requestGuardianContact, this.closeGuardian, this.signPhoto});
+    this.onDelete, this.requestGuardianContact, this.closeGuardian, this.signPhoto, this.showComparison = false});
 
   final ValueChanged<Listing>? requestGuardianContact;
   final VoidCallback? closeGuardian;
   final Future<String> Function(String)? signPhoto;
   final Listing item;
-  final bool canContact, readOnly;
+  final bool canContact, readOnly, showComparison;
   final Future<void> Function()? onDelete;
 
   @override
@@ -829,8 +861,6 @@ class _ListingDetailsState extends State<ListingDetails> {
             const SizedBox(height: 8),
             if (item.status == 'pending' && !widget.canContact) const StatusChip(status: 'pending'),
             Text(item.description, style: text.bodyMedium?.copyWith(height: 1.25)),
-            if (!widget.readOnly && GuardianScope.of(context) != null)
-              ListingPartnerOffers(client: apiFor(context), listingId: item.id),
             if (widget.requestGuardianContact != null && item.dealType == 'exchange')
               FilledButton.icon(
                 onPressed: () => widget.requestGuardianContact!(item),
@@ -843,6 +873,22 @@ class _ListingDetailsState extends State<ListingDetails> {
                 icon: const Icon(Icons.chat_bubble_outline),
                 label: Text(item.dealType == 'exchange' ? 'Обговорити обмін' : 'Написати родині'),
               ),
+            if (widget.showComparison && item.condition == 'used' && db != null) ...[
+              const SizedBox(height: 16),
+              if (GuardianScope.of(context) != null)
+                ListingPartnerOffers(client: apiFor(context), listingId: item.id, showEmpty: true)
+              else
+                Card(child: ListTile(
+                  key: const ValueKey('listing-request-new-price'),
+                  leading: const Icon(Icons.price_check_outlined),
+                  title: const Text('Така сама нова'),
+                  subtitle: const Text('Попроси дорослого порівняти ціни'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                    builder: (_) => AuthGate(compareListing: item),
+                  )),
+                )),
+            ],
           ],
         ),
       ),
@@ -1590,7 +1636,7 @@ class MapScreen extends StatelessWidget {
     key: ValueKey(db!.auth.currentUser?.id),
     accountId: db!.auth.currentUser?.id,
     repository: SupabaseFamilyShopsRepository(db!),
-    detailsBuilder: (item) => ListingDetails(item: item, canContact: !readOnly, readOnly: readOnly),
+    detailsBuilder: (item) => ListingDetails(item: item, canContact: !readOnly, readOnly: readOnly, showComparison: true),
     listingBuilder: (item) => ListingCard(item: item, readOnly: readOnly),
     openCityListings: (city) => Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => Scaffold(
