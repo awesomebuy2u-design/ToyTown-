@@ -28,7 +28,8 @@ enum _Piece {
 enum _Walls {
   mint('М’ята', Color(0xFFC5EBDD)),
   peach('Персик', Color(0xFFFFD3BB)),
-  lilac('Бузок', Color(0xFFDFD4F8));
+  lilac('Бузок', Color(0xFFDFD4F8)),
+  space('Космос', Color(0xFF4A3C89));
 
   const _Walls(this.label, this.colour);
   final String label;
@@ -550,8 +551,10 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
                             if (item != null)
                               placeAt(item, details.globalPosition);
                           },
-                          child:
-                              CustomPaint(painter: _RoomPainter(walls.colour)),
+                          child: CustomPaint(
+                            key: const ValueKey('playroom-scene'),
+                            painter: _RoomPainter(walls),
+                          ),
                         ),
                         if (windowsill.isNotEmpty)
                           Positioned(
@@ -847,14 +850,22 @@ class _WindowsillPainter extends CustomPainter {
 
 class _RoomPainter extends CustomPainter {
   const _RoomPainter(this.wall);
-  final Color wall;
+  final _Walls wall;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.scale(size.width / 360, size.height / 300);
     final brush = Paint();
-    canvas.drawRect(const Rect.fromLTWH(0, 0, 360, 300), brush..color = wall);
+    if (wall == _Walls.space) {
+      _paintSpace(canvas, brush);
+      canvas.restore();
+      return;
+    }
+    canvas.drawRect(
+      const Rect.fromLTWH(0, 0, 360, 300),
+      brush..color = wall.colour,
+    );
     canvas.drawPath(
       Path()
         ..moveTo(0, 158)
@@ -905,6 +916,254 @@ class _RoomPainter extends CustomPainter {
     canvas.drawLine(const Offset(180, 28), const Offset(180, 126), brush);
     canvas.drawLine(const Offset(123, 78), const Offset(237, 78), brush);
     canvas.restore();
+  }
+
+  void _paintSpace(Canvas canvas, Paint brush) {
+    const wallRect = Rect.fromLTWH(0, 0, 360, 161);
+    const floor = Rect.fromLTWH(0, 158, 360, 142);
+    canvas.drawRect(
+      wallRect,
+      brush
+        ..shader = const LinearGradient(
+          colors: [Color(0xFF202751), Color(0xFF644B93)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ).createShader(wallRect),
+    );
+    canvas.drawRect(
+      floor,
+      brush
+        ..shader = const LinearGradient(
+          colors: [Color(0xFF8178AD), Color(0xFFB4A9D2)],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+        ).createShader(floor),
+    );
+    brush.shader = null;
+    canvas.drawLine(
+      const Offset(0, 159),
+      const Offset(360, 159),
+      brush
+        ..color = const Color(0xFFBAAEE0)
+        ..strokeWidth = 6,
+    );
+    brush
+      ..color = const Color(0xFF988BC0)
+      ..strokeWidth = 1.4;
+    for (final y in [184.0, 216.0, 257.0]) {
+      canvas.drawLine(Offset(0, y), Offset(360, y), brush);
+    }
+    for (var i = 0; i < 6; i++) {
+      canvas.drawLine(
+        Offset(100 + i * 30.0, 162),
+        Offset(-20 + i * 80.0, 300),
+        brush,
+      );
+    }
+
+    const rug = Rect.fromLTWH(67, 181, 226, 99);
+    canvas.drawOval(
+      rug.shift(const Offset(0, 5)),
+      brush..color = const Color(0x33452C6E),
+    );
+    canvas.drawOval(rug, brush..color = const Color(0xFF625296));
+    canvas.drawOval(rug.deflate(6), brush..color = const Color(0xFF8F78BF));
+    canvas.drawOval(rug.deflate(11), brush..color = const Color(0xFFA58CD0));
+    canvas.drawOval(
+      const Rect.fromLTWH(132, 214, 100, 34),
+      brush
+        ..color = const Color(0x557052A6)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8,
+    );
+    brush.style = PaintingStyle.fill;
+    _spaceStar(
+      canvas,
+      brush,
+      const Offset(132, 229),
+      5,
+      const Color(0xFFEDD7FF),
+    );
+    _spaceStar(
+      canvas,
+      brush,
+      const Offset(212, 243),
+      4,
+      const Color(0xFFEDD7FF),
+    );
+    _spaceStar(
+      canvas,
+      brush,
+      const Offset(177, 206),
+      3,
+      const Color(0xFFEDD7FF),
+    );
+
+    // The cosmic view occupies the old window, so flowers can still sit on
+    // its sill and their saved positions don't change.
+    const window = Rect.fromLTWH(118, 23, 124, 108);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(window, const Radius.circular(24)),
+      brush..color = const Color(0xFFB5A6DD),
+    );
+    final sky = window.deflate(7);
+    final trim = RRect.fromRectAndRadius(sky, const Radius.circular(18));
+    canvas.drawRRect(
+      trim,
+      brush
+        ..shader = const RadialGradient(
+          center: Alignment(0, -.5),
+          colors: [Color(0xFF344778), Color(0xFF1A2149)],
+        ).createShader(sky),
+    );
+    brush.shader = null;
+    for (final (x, y, r) in [
+      (135.0, 53.0, 2.0),
+      (148.0, 39.0, 3.8),
+      (163.0, 81.0, 2.4),
+      (146.0, 105.0, 2.0),
+      (178.0, 44.0, 2.3),
+      (219.0, 51.0, 3.7),
+      (226.0, 87.0, 2.5),
+      (210.0, 109.0, 3.4),
+      (183.0, 103.0, 1.6),
+    ]) {
+      _spaceStar(canvas, brush, Offset(x, y), r, const Color(0xFFFFF0AC));
+    }
+    const moon = Offset(197, 68);
+    canvas.drawCircle(moon, 18, brush..color = const Color(0xFFFFD69B));
+    canvas.drawCircle(
+      const Offset(192, 64),
+      14,
+      brush..color = const Color(0xFFFFEBC3),
+    );
+    for (final (x, y, r) in [
+      (193.0, 64.0, 3.4),
+      (202.0, 71.0, 4.0),
+      (191.0, 77.0, 2.1),
+    ]) {
+      canvas.drawCircle(
+        Offset(x, y),
+        r,
+        brush..color = const Color(0x2CB27974),
+      );
+    }
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(113, 122, 134, 10),
+        const Radius.circular(5),
+      ),
+      brush..color = const Color(0xFFD2C3EC),
+    );
+
+    _planet(canvas, brush, const Offset(61, 69), 20);
+    for (final (x, y, r) in [
+      (29.0, 41.0, 5.0),
+      (88.0, 38.0, 3.3),
+      (45.0, 110.0, 3.8),
+      (92.0, 105.0, 5.0),
+      (275.0, 31.0, 4.2),
+      (328.0, 61.0, 5.5),
+      (306.0, 113.0, 3.8),
+      (267.0, 99.0, 4.0),
+      (331.0, 120.0, 2.6),
+    ]) {
+      _spaceStar(canvas, brush, Offset(x, y), r, const Color(0xBFFFF0BD));
+    }
+    canvas.drawCircle(
+      const Offset(297, 74),
+      13,
+      brush..color = const Color(0xFFDD8DB7),
+    );
+    canvas.drawCircle(
+      const Offset(293, 70),
+      8,
+      brush..color = const Color(0xFFF0AAC9),
+    );
+    canvas.drawCircle(
+      const Offset(300, 77),
+      3,
+      brush..color = const Color(0x45A5489A),
+    );
+  }
+
+  void _planet(Canvas canvas, Paint brush, Offset center, double radius) {
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(-.4);
+    final ring = Rect.fromCenter(
+      center: Offset.zero,
+      width: radius * 3.1,
+      height: radius * 1.1,
+    );
+    canvas.drawOval(
+      ring,
+      brush
+        ..color = const Color(0xFFA6A9EC)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.8,
+    );
+    canvas.drawCircle(
+      Offset.zero,
+      radius,
+      brush
+        ..style = PaintingStyle.fill
+        ..shader = const RadialGradient(
+          center: Alignment(-.45, -.4),
+          colors: [Color(0xFFB4F4E7), Color(0xFF5AAACC), Color(0xFF5B68AF)],
+        ).createShader(Rect.fromCircle(center: Offset.zero, radius: radius)),
+    );
+    brush.shader = null;
+    canvas.drawArc(
+      ring,
+      0,
+      math.pi,
+      false,
+      brush
+        ..style = PaintingStyle.stroke
+        ..color = const Color(0xFFDBCAFA)
+        ..strokeWidth = 4.2
+        ..strokeCap = StrokeCap.round,
+    );
+    brush.style = PaintingStyle.fill;
+    canvas.restore();
+  }
+
+  void _spaceStar(
+    Canvas canvas,
+    Paint brush,
+    Offset point,
+    double radius,
+    Color color,
+  ) {
+    final star = Path()
+      ..moveTo(point.dx, point.dy - radius)
+      ..quadraticBezierTo(
+        point.dx + radius * .17,
+        point.dy - radius * .16,
+        point.dx + radius,
+        point.dy,
+      )
+      ..quadraticBezierTo(
+        point.dx + radius * .17,
+        point.dy + radius * .16,
+        point.dx,
+        point.dy + radius,
+      )
+      ..quadraticBezierTo(
+        point.dx - radius * .17,
+        point.dy + radius * .16,
+        point.dx - radius,
+        point.dy,
+      )
+      ..quadraticBezierTo(
+        point.dx - radius * .17,
+        point.dy - radius * .16,
+        point.dx,
+        point.dy - radius,
+      )
+      ..close();
+    canvas.drawPath(star, brush..color = color);
   }
 
   @override
