@@ -9,6 +9,64 @@ const _toys = [
   (label: 'М’яч', icon: Icons.sports_baseball_rounded, color: Color(0xff915f9a)),
 ];
 
+/// The foreground of the town home screen previews the actual playable room.
+class ShopAdventureEntrance extends StatelessWidget {
+  const ShopAdventureEntrance({super.key, required this.hero, required this.onPlay});
+
+  final Widget hero;
+  final VoidCallback onPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: const Color(0xffffebd7),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: const ValueKey('home-open-adventure'),
+        onTap: onPlay,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          ExcludeSemantics(child: AspectRatio(
+            aspectRatio: 2.3,
+            child: LayoutBuilder(builder: (_, box) {
+              final w = box.maxWidth;
+              final h = box.maxHeight;
+              return Stack(children: [
+                const Positioned.fill(child: CustomPaint(
+                  painter: _RoomPainter(workshop: false, mint: false))),
+                Positioned(left: w * .61, top: h * .27,
+                  width: w * .24, height: h * .53, child: const _Prop(kind: 'shelf')),
+                Positioned(left: w * .81, top: h * .30,
+                  width: w * .16, height: h * .53, child: const _Prop(kind: 'door')),
+                Positioned(left: w * .24, top: h * .58,
+                  width: w * .20, height: h * .29, child: const _Prop(kind: 'box')),
+                Positioned(left: w * .42, top: h * .18,
+                  width: w * .23, height: h * .73, child: IgnorePointer(child: hero)),
+              ]);
+            }),
+          )),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+            child: Row(children: [
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Пригода 1', style: theme.textTheme.labelLarge),
+                const SizedBox(height: 3),
+                Text('Відкрий свою крамничку', style: theme.textTheme.titleLarge),
+                const SizedBox(height: 3),
+                const Text('Облаштуй залу разом з улюбленцем.'),
+              ])),
+              const SizedBox(width: 6),
+              const Icon(Icons.play_circle_fill_rounded, size: 40,
+                color: Color(0xff456d59), semanticLabel: 'Почати гру'),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
 /// The opening chapter is entirely local. It never creates a listing or earns
 /// marketplace currency.
 class ShopAdventure extends StatefulWidget {

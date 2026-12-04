@@ -74,6 +74,33 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the first screen launches the real adventure without scrolling', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: true), child: child!),
+      home: ToyTownWorld(openListings: () {}, openParent: () {}),
+    ));
+    await tester.pumpAndSettle();
+    final launch = find.byKey(const ValueKey('home-open-adventure'));
+    expect(launch.hitTestable(), findsOneWidget);
+    await tester.tap(launch);
+    await tester.pumpAndSettle();
+    expect(find.byType(ShopAdventure), findsOneWidget);
+    expect(object('box').hitTestable(), findsOneWidget);
+    await tester.tap(object('box'));
+    await tester.pumpAndSettle();
+    expect(object('shelf'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(launch.hitTestable(), findsOneWidget);
+    await tester.tap(launch);
+    await tester.pumpAndSettle();
+    expect(object('shelf'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the shop tab opens the chapter and the pet walks to a tap', (tester) async {
     await tester.pumpWidget(MaterialApp(home: ToyTownWorld(
       openListings: () {}, openParent: () {},

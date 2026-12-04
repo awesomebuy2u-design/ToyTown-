@@ -19,7 +19,11 @@ void main() {
       (tester) async {
     await tester.pumpWidget(const ToyTownApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('world-exchange-workshop')));
+    final entry = find.byKey(const ValueKey('world-exchange-workshop'));
+    await tester.scrollUntilVisible(entry, 150, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(entry);
+    await tester.pumpAndSettle();
+    await tester.tap(entry);
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Автівка'));

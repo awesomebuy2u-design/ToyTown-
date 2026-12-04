@@ -764,6 +764,15 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     headwear: look.$2, neckwear: look.$3, medal: medal,
   );
 
+  void openShopAdventure() {
+    final hero = questPet(quests.medalEquipped);
+    final name = petName;
+    final scope = accountId ?? 'guest';
+    Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) => ShopAdventure(hero: hero, name: name, scope: scope),
+    ));
+  }
+
   void openPlayroom() => Navigator.of(context).push<void>(MaterialPageRoute(
     builder: (_) => PlayroomScreen(
       pet: questPet(quests.medalEquipped),
@@ -821,6 +830,14 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
           controller: worldScroll,
           padding: const EdgeInsets.all(20),
           children: [
+            if (tab == 0) ...[
+              const SizedBox(height: 4),
+              ShopAdventureEntrance(
+                hero: questPet(quests.medalEquipped),
+                onPlay: openShopAdventure,
+              ),
+              const SizedBox(height: 16),
+            ],
             Text(online ? (ready ? (cloudStored ? 'Прогрес родини збережено в акаунті' : 'Родину підключено. Новий прогрес зберігатиметься в акаунті.') : 'Завантаження прогресу родини…') : 'Гостьовий прогрес зберігається лише на цьому пристрої.'),
             if (!online) TextButton(onPressed: widget.openParent, child: const Text('Увійти для збереження в акаунті')),
             if (legacyProgress != null) ...[
@@ -970,12 +987,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
                 title: const Text('Увійти до крамнички'),
                 subtitle: const Text('Пригода 1 · Відкрий свою крамничку'),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
-                  builder: (_) => ShopAdventure(
-                    hero: questPet(quests.medalEquipped), name: petName,
-                    scope: accountId ?? 'guest',
-                  ),
-                )),
+                onTap: openShopAdventure,
               ),
             ),
             if (widget.openToyIdea != null) FilledButton.tonalIcon(
