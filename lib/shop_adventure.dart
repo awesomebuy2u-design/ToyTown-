@@ -9,11 +9,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'dimensional_toy.dart';
 import 'shop_room_layout.dart';
+import 'world_art.dart' show PetPortrait;
 
 const _toys = [
   (label: 'Ведмедик', icon: Icons.cruelty_free_rounded, color: Color(0xffbd774c)),
   (label: 'Машинка', icon: Icons.directions_car_filled_rounded, color: Color(0xff2b8c9e)),
   (label: 'М’яч', icon: Icons.sports_baseball_rounded, color: Color(0xff915f9a)),
+];
+
+const _shopGuests = [
+  (name: 'Котик Мурчик', kind: 'cat', toy: 2, tint: Color(0xfff6d7e5)),
+  (name: 'Зайчик Пух', kind: 'bunny', toy: 0, tint: Color(0xffe5dafb)),
+  (name: 'Песик Бублик', kind: 'dog', toy: 1, tint: Color(0xffd1ebdf)),
 ];
 
 /// The foreground of the town home screen previews the actual playable room.
@@ -166,6 +173,45 @@ class _ShopAdventureState extends State<ShopAdventure>
   int _stock = 0;
   int? _carry;
   int _toyPulse = 0;
+  int _visits = 0;
+  bool _hosting = false;
+  int? _guestCarry;
+  bool _tryAgain = false;
+  bool get _canHost => _ready && _complete && !_workshop && !_listingRoom
+    && _visits < _shopGuests.length;
+  bool get _welcoming => _canHost && _hosting;
+  int? get _guestToy => _welcoming ? _shopGuests[_visits].toy : null;
+
+  void _pauseVisits() {
+    _hosting = false;
+    _guestCarry = null;
+    _tryAgain = false;
+  }
+
+  void _chooseGuestToy(int index) {
+    if (!_welcoming || _busy || _guestCarry != null) return;
+    if (_guestToy != index) {
+      setState(() => _tryAgain = true);
+      return;
+    }
+    final shelf = _placements[index];
+    final x = _hallLayout.count == 1 ? _shelfX :
+        .04 + (shelf + .5) * (.70 / _hallLayout.count);
+    _go(Offset(x, .78), () {
+      _guestCarry = index;
+      _tryAgain = false;
+    });
+  }
+
+  void _giveToyToGuest() {
+    if (!_welcoming || _busy || _guestCarry != _guestToy) return;
+    _go(const Offset(.19, .91), () {
+      _visits++;
+      _guestCarry = null;
+      if (_visits == _shopGuests.length) _pauseVisits();
+      _save();
+    });
+  }
   bool _listingFlow = false;
   bool _showListings = false;
   bool get _canSwitch => widget.onAddListing != null || widget.onPublishLabels != null;
@@ -181,7 +227,10 @@ class _ShopAdventureState extends State<ShopAdventure>
 
   void _switchRoom(bool listings) {
     if (_showListings == listings || !_ready || _busy || _listingFlow) return;
-    setState(() => _showListings = listings);
+    setState(() {
+      _showListings = listings;
+      _pauseVisits();
+    });
     if (listings) _loadInventory();
   }
   bool _inventoryFailed = false;
@@ -229,7 +278,7 @@ class _ShopAdventureState extends State<ShopAdventure>
       if (mounted && item != null) await widget.onOpenListing?.call(item);
     });
   VoidCallback? _arrive;
-  Future<void> _writes = Future.value();
+  static final _pendingWrites = <String, Future<void>>{};
 
   bool get _complete => _stock == 7;
   bool get _busy => _walk.isAnimating;
@@ -245,6 +294,7 @@ class _ShopAdventureState extends State<ShopAdventure>
   Future<void> _restore() async {
     List<String>? data;
     try {
+      await _pendingWrites[_key];
       data = await _storage.getStringList(_key);
     } catch (_) {
       // A fresh room is still playable if storage cannot be read.
@@ -262,6 +312,9 @@ class _ShopAdventureState extends State<ShopAdventure>
           try {
             final savedRooms = jsonDecode(saved[4]);
             if (savedRooms is Map) {
+              final visits = savedRooms['visits'];
+              _visits = _complete && visits is int
+                  ? visits.clamp(0, _shopGuests.length).toInt() : 0;
               _hallLayout = ShopRoomLayout.fromJson(savedRooms['hall']);
               _workshopLayout = ShopRoomLayout.fromJson(savedRooms['workshop']);
               final placements = savedRooms['placements'];
@@ -286,17 +339,22 @@ class _ShopAdventureState extends State<ShopAdventure>
       _open ? '1' : '0', '$_stock', '$_shelfX', _mint ? '1' : '0',
       jsonEncode({
         'hall': _hallLayout.toJson(), 'workshop': _workshopLayout.toJson(),
-        'placements': _placements,
+        'placements': _placements, 'visits': _visits,
       }),
     ];
-    _writes = _writes.then((_) async {
+    final previous = _pendingWrites[_key] ?? Future<void>.value();
+    late final Future<void> write;
+    write = previous.then((_) async {
       try {
         await _storage.setStringList(_key, snapshot);
         if (mounted && _saveFailed) setState(() => _saveFailed = false);
       } catch (_) {
         if (mounted && !_saveFailed) setState(() => _saveFailed = true);
+      } finally {
+        if (identical(_pendingWrites[_key], write)) _pendingWrites.remove(_key);
       }
     });
+    _pendingWrites[_key] = write;
   }
 
   @override
@@ -342,7 +400,17 @@ class _ShopAdventureState extends State<ShopAdventure>
     if (_workshop) return 'Обери фарбу для стін своєї крамнички.';
     if (!_open) return 'Торкнися коробки. ${widget.name} розпакує полицю.';
     if (_carry != null) return 'Торкнися полиці, щоб поставити іграшку.';
-    if (_complete) return 'Вітрина готова! Торкнися дверей, щоб зайти в майстерню.';
+    if (_welcoming) {
+      final guest = _shopGuests[_visits];
+      final toy = _toys[guest.toy].label.toLowerCase();
+      if (_guestCarry != null) return 'Торкнися гостя, щоб передати іграшку.';
+      return _tryAgain
+        ? 'Спробуй іншу іграшку. Гість шукає: $toy.'
+        : '${guest.name} шукає: $toy. Знайди іграшку на полиці.';
+    }
+    if (_complete) return _visits == _shopGuests.length
+      ? 'Усі троє знайшли іграшки! Майстерня теж відкрита.'
+      : 'Вітрина готова! Запроси гостей або торкнися дверей майстерні.';
     return _hallLayout.count == 1
       ? 'Торкнися іграшки, щоб підняти її. Полицю можна перетягнути.'
       : 'Торкнися іграшки, а потім вибери для неї полицю.';
@@ -352,7 +420,10 @@ class _ShopAdventureState extends State<ShopAdventure>
     if (!_ready || _listingRoom || _workshop || _busy) return false;
     if (!_open) return id == 'box';
     if (_carry != null) return false;
-    if (_complete) return id == 'door';
+    if (_complete) {
+      if (_welcoming) return id == 'visitor' && _guestCarry != null;
+      return id == 'door';
+    }
     if (!id.startsWith('toy-')) return false;
     final next = _toys.asMap().keys.firstWhere((i) => (_stock & (1 << i)) == 0);
     return id == 'toy-$next';
@@ -434,6 +505,7 @@ class _ShopAdventureState extends State<ShopAdventure>
             _complete ? 'До майстерні' : 'Майстерня, ще зачинено',
             _Prop(kind: 'door', active: _complete),
             !_complete ? null : () => _go(const Offset(.84, .79), () {
+              _pauseVisits();
               _workshop = true;
               _feet = const Offset(.32, .86);
             }))),
@@ -476,6 +548,29 @@ class _ShopAdventureState extends State<ShopAdventure>
               _shelf(shelf, .32 + (shelf + .5) * (.65 / _workshopLayout.count), viewport)),
           at(.49, .24, .30, .14, const Icon(Icons.brush_rounded, color: Color(0xff895881), size: 36)),
         ],
+        if (_welcoming)
+          at(.025, .77, (viewport * .25) / width, .225,
+            TweenAnimationBuilder<double>(
+              key: ValueKey('shop-guest-entrance-$_visits'),
+              tween: Tween(begin: 0, end: 1),
+              duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero : const Duration(milliseconds: 380),
+              curve: Curves.easeOutCubic,
+              builder: (_, value, child) => Transform.translate(
+                offset: Offset(-18 * (1 - value), 0),
+                child: Opacity(opacity: value, child: child)),
+              child: _object(
+                'visitor', '${_shopGuests[_visits].name}: передати іграшку',
+                _GuestPortrait(
+                  kind: _shopGuests[_visits].kind,
+                  tint: _shopGuests[_visits].tint,
+                  waiting: _guestCarry == null,
+                  toy: _toy(_shopGuests[_visits].toy, viewport * .079),
+                ),
+                _guestCarry == null || _busy ? null : _giveToyToGuest,
+              ),
+            ),
+          ),
         if (!_listingRoom) AnimatedBuilder(animation: _walk, builder: (_, __) {
           final moving = _busy;
           final feet = moving
@@ -486,9 +581,9 @@ class _ShopAdventureState extends State<ShopAdventure>
           return at(feet.dx - heroWidth / 2, feet.dy - .24 - hop, heroWidth, .25,
             IgnorePointer(child: Stack(fit: StackFit.expand, children: [
               Transform.flip(flipX: _facingLeft, child: widget.hero),
-              if (!_listingRoom && _carry != null)
+              if ((_carry ?? _guestCarry) case final toy?)
                 Align(alignment: const Alignment(.79, .60),
-                  child: _toy(_carry!, viewport * .105)),
+                  child: _toy(toy, viewport * .105)),
             ])));
         }),
       ]),
@@ -581,11 +676,23 @@ class _ShopAdventureState extends State<ShopAdventure>
             child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
               for (final index in objects)
                 KeyedSubtree(key: ValueKey((index, _toyPulse)),
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: stocking ? null : () => setState(() => _toyPulse++),
-                    child: _toy(index, math.max(4, math.min(viewport * .11,
-                      (box.maxWidth - 12) / objects.length)), animated: true))),
+                  child: Semantics(
+                    label: _toys[index].label,
+                    button: _welcoming && !_busy && _guestCarry == null,
+                    child: GestureDetector(
+                      key: ValueKey('shop-shelf-toy-$index'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: stocking ? null : _welcoming
+                        ? _busy || _guestCarry != null ? null : () => _chooseGuestToy(index)
+                        : () => setState(() => _toyPulse++),
+                      child: Opacity(
+                        opacity: _guestCarry == index ? .24 : 1,
+                        child: _toy(index, math.max(4, math.min(viewport * .11,
+                          (box.maxWidth - 12) / objects.length)), animated: true),
+                      ),
+                    ),
+                  ),
+                ),
             ]),
           ),
           ]);
@@ -623,14 +730,26 @@ class _ShopAdventureState extends State<ShopAdventure>
         ),
         _ShopGuideBanner(
           title: _listingRoom ? 'Справжні іграшки' : _workshop ? 'Друга кімната відкрита'
+            : _welcoming ? 'Гість ${_visits + 1} із ${_shopGuests.length}'
             : !_open ? '1 · Відкрий коробку' : _complete ? 'Крамничку відкрито!'
             : '2 · Розклади іграшки',
           icon: _listingRoom ? Icons.photo_camera_outlined : _workshop ? Icons.brush_outlined
+            : _welcoming ? Icons.emoji_people_rounded
             : !_open ? Icons.inventory_2_outlined : _complete ? Icons.door_front_door_outlined
             : _carry == null ? Icons.toys_outlined : Icons.touch_app_outlined,
           text: _hint,
           marketplace: _listingRoom,
         ),
+        if (_canHost && !_hosting)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton.icon(
+              key: const ValueKey('shop-invite-visitors'),
+              onPressed: _busy ? null : () => setState(() => _hosting = true),
+              icon: const Icon(Icons.emoji_people_rounded),
+              label: Text(_visits == 0 ? 'Запросити гостей' : 'Зустріти наступного гостя'),
+            ),
+          ),
         const SizedBox(height: 12),
         LayoutBuilder(builder: (_, constraints) {
           final width = constraints.maxWidth;
@@ -645,6 +764,36 @@ class _ShopAdventureState extends State<ShopAdventure>
           );
         }),
         const SizedBox(height: 12),
+        if (_welcoming && _guestCarry == null)
+          Wrap(
+            spacing: 8,
+            children: [
+              for (var i = 0; i < _toys.length; i++)
+                ActionChip(
+                  key: ValueKey('shop-guest-choice-$i'),
+                  avatar: Icon(_toys[i].icon, size: 18),
+                  label: Text(_toys[i].label),
+                  onPressed: _busy ? null : () => _chooseGuestToy(i),
+                ),
+            ],
+          ),
+        if (_welcoming && _guestCarry != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton.tonalIcon(
+              key: const ValueKey('shop-pass-visitor-toy'),
+              icon: const Icon(Icons.redeem_rounded),
+              label: const Text('Передати іграшку гостю'),
+              onPressed: _busy ? null : _giveToyToGuest,
+            ),
+          ),
+        if (!_workshop && !_listingRoom && _visits == _shopGuests.length)
+          const ListTile(
+            leading: Icon(Icons.verified_rounded, color: Color(0xffa25c22)),
+            title: Text('Відзнака «Друзі крамнички»'),
+            subtitle: Text('Три гості знайшли свої іграшки.'),
+            contentPadding: EdgeInsets.zero,
+          ),
         if (_layout.widthStep > 0) const Text('Проведи вбік по підлозі, щоб оглянути всю кімнату.'),
         FilledButton.tonalIcon(
           key: const ValueKey('shop-edit-room'),
@@ -683,6 +832,56 @@ class _ShopAdventureState extends State<ShopAdventure>
           onPressed: _save, child: const Text('Повторити збереження кімнати')),
       ]),
     ))),
+  );
+}
+
+class _GuestPortrait extends StatelessWidget {
+  const _GuestPortrait({required this.kind, required this.tint,
+    required this.waiting, required this.toy});
+
+  final String kind;
+  final Color tint;
+  final bool waiting;
+  final Widget toy;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      Align(
+        alignment: Alignment.bottomCenter,
+        child: FractionallySizedBox(
+          widthFactor: .9,
+          heightFactor: .84,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: tint,
+              border: Border.all(color: const Color(0xfffcfff6), width: 2),
+              borderRadius: BorderRadius.circular(22),
+              boxShadow: const [BoxShadow(
+                color: Color(0x40564b49), blurRadius: 5, offset: Offset(0, 3),
+              )],
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: PetPortrait(kind: kind),
+            ),
+          ),
+        ),
+      ),
+      if (waiting)
+        Align(
+          alignment: Alignment.topRight,
+          child: DecoratedBox(
+            decoration: const BoxDecoration(
+              color: Color(0xfffffbec),
+              shape: BoxShape.circle,
+              boxShadow: [BoxShadow(color: Color(0x33564b49), blurRadius: 4)],
+            ),
+            child: Padding(padding: const EdgeInsets.all(2), child: toy),
+          ),
+        ),
+    ],
   );
 }
 
