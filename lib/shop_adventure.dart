@@ -26,53 +26,98 @@ class ShopAdventureEntrance extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Material(
-      color: const Color(0xffffebd7),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        key: const ValueKey('home-open-adventure'),
-        onTap: onPlay,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          ExcludeSemantics(child: SizedBox(
-            height: 124,
-            child: LayoutBuilder(builder: (_, box) {
-              final w = box.maxWidth;
-              final h = box.maxHeight;
-              final portrait = math.min(w * .23, h * .58);
-              return Stack(children: [
-                const Positioned.fill(child: CustomPaint(
-                  painter: _RoomPainter(workshop: false, mint: false))),
-                Positioned(left: w * .61, top: h * .27,
-                  width: w * .24, height: h * .53, child: const _Prop(kind: 'shelf')),
-                Positioned(left: w * .81, top: h * .30,
-                  width: w * .16, height: h * .53, child: const _Prop(kind: 'door')),
-                Positioned(left: w * .24, top: h * .58,
-                  width: w * .20, height: h * .29, child: const _Prop(kind: 'box')),
-                Positioned(left: w * .42, top: h * .37,
-                  width: portrait, height: portrait, child: IgnorePointer(child: hero)),
-              ]);
-            }),
-          )),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-            child: Row(children: [
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Пригода 1', style: theme.textTheme.labelLarge),
-                const SizedBox(height: 3),
-                Text('Відкрий свою крамничку', style: theme.textTheme.titleLarge),
-                const SizedBox(height: 3),
-                const Text('Облаштуй залу разом з улюбленцем.'),
-              ])),
-              const SizedBox(width: 6),
-              const Icon(Icons.play_circle_fill_rounded, size: 40,
-                color: Color(0xff456d59), semanticLabel: 'Почати гру'),
-            ]),
-          ),
-        ]),
+    final roomyText = MediaQuery.textScalerOf(context).scale(14) > 17.5;
+    const shape = BorderRadius.only(
+      topLeft: Radius.circular(38), topRight: Radius.circular(58),
+      bottomLeft: Radius.circular(34), bottomRight: Radius.circular(30),
+    );
+    return DecoratedBox(
+      decoration: const BoxDecoration(borderRadius: shape, boxShadow: [
+        BoxShadow(color: Color(0x304c403e), blurRadius: 18, offset: Offset(0, 7)),
+      ]),
+      child: Material(
+        color: const Color(0xffffedce),
+        borderRadius: shape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: const ValueKey('home-open-adventure'),
+          onTap: onPlay,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            ExcludeSemantics(child: SizedBox(
+              height: roomyText ? 86 : 156,
+              child: LayoutBuilder(builder: (_, box) {
+                final w = box.maxWidth;
+                final h = box.maxHeight;
+                final portrait = math.min(w * .27, h * .57);
+                return Stack(children: [
+                  const Positioned.fill(child: CustomPaint(
+                    painter: _RoomPainter(workshop: false, mint: true))),
+                  const Positioned.fill(child: CustomPaint(painter: _AdventurePosterLight())),
+                  Positioned(left: w * .58, top: h * .24,
+                    width: w * .25, height: h * .56, child: const _Prop(kind: 'shelf')),
+                  Positioned(left: w * .81, top: h * .32,
+                    width: w * .17, height: h * .53, child: const _Prop(kind: 'door', active: true)),
+                  Positioned(left: w * .15, top: h * .58,
+                    width: w * .22, height: h * .30, child: const _Prop(kind: 'box')),
+                  Positioned(left: w * .42, top: h * .37,
+                    width: portrait, height: portrait, child: IgnorePointer(child: hero)),
+                  const Positioned(left: 15, top: 13, child: DecoratedBox(
+                    decoration: BoxDecoration(color: Color(0xfffff5df),
+                      borderRadius: BorderRadius.all(Radius.circular(20))),
+                    child: Padding(padding: EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                      child: Text('ПРИГОДА 1', style: TextStyle(
+                        fontWeight: FontWeight.w900, fontSize: 11, letterSpacing: 1.0,
+                        color: Color(0xff514249)))),
+                  )),
+                ]);
+              }),
+            )),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(15, 11, 12, 13),
+              child: Row(children: [
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Відкрий свою крамничку', style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w900, color: const Color(0xff303b46), height: 1.07)),
+                  const SizedBox(height: 5),
+                  const Text('Облаштуй залу разом з улюбленцем.',
+                    style: TextStyle(color: Color(0xff56534e), height: 1.14)),
+                ])),
+                const SizedBox(width: 8),
+                const CircleAvatar(
+                  radius: 23, backgroundColor: Color(0xff326956), foregroundColor: Colors.white,
+                  child: Icon(Icons.play_arrow_rounded, size: 30, semanticLabel: 'Почати гру'),
+                ),
+              ]),
+            ),
+          ]),
+        ),
       ),
     );
   }
+}
+
+class _AdventurePosterLight extends CustomPainter {
+  const _AdventurePosterLight();
+  @override
+  void paint(Canvas c, Size size) {
+    final p = Paint();
+    final sky = Offset(size.width * .24, size.height * .32);
+    c.drawCircle(sky, size.height * .42, p
+      ..shader = const RadialGradient(colors: [Color(0xB8fff3ae), Color(0x00fff3ae)])
+        .createShader(Rect.fromCircle(center: sky, radius: size.height * .42)));
+    p.shader = null;
+    for (final (x, y, r) in const [(.39,.23,6.0),(.31,.48,4.0),(.84,.19,5.0),(.56,.13,3.0)]) {
+      final center = Offset(x * size.width, y * size.height);
+      final sparkle = Path()..moveTo(center.dx, center.dy-r)
+        ..quadraticBezierTo(center.dx + 1, center.dy - 1, center.dx + r, center.dy)
+        ..quadraticBezierTo(center.dx + 1, center.dy + 1, center.dx, center.dy + r)
+        ..quadraticBezierTo(center.dx - 1, center.dy + 1, center.dx - r, center.dy)
+        ..quadraticBezierTo(center.dx - 1, center.dy - 1, center.dx, center.dy-r)..close();
+      c.drawPath(sparkle, p..color = const Color(0xfffff4cd));
+    }
+  }
+  @override
+  bool shouldRepaint(_AdventurePosterLight oldDelegate) => false;
 }
 
 /// The opening chapter is entirely local. It never creates a listing or earns

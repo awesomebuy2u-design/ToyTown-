@@ -53,6 +53,8 @@ void main() {
     final shops = find.byKey(const ValueKey('world-partner-stores'));
     await tester.scrollUntilVisible(shops, 180,
         scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(shops);
+    await tester.pump();
     await tester.tap(shops);
     expect(opened, 1);
   });

@@ -30,6 +30,7 @@ try {
     'supabase/migrations/20261204115327_four_listing_shelves.sql',
     'supabase/migrations/20261204121349_public_shop_labels.sql',
     'supabase/migrations/20261204121549_retail_storefronts.sql',
+    'supabase/migrations/20261204172304_edit_listing_identity.sql',
     'test/sql/guardian_marketplace.sql',
   ]) {
     try {
