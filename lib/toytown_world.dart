@@ -7,6 +7,7 @@ import 'pet_memory_game.dart';
 import 'toy_sort_game.dart';
 import 'town_village.dart';
 import 'shop_shelves.dart';
+import 'shop_adventure.dart';
 import 'listing.dart';
 import 'app_version.dart';
 import 'playroom.dart';
@@ -961,6 +962,22 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
           ] : [
             Text('Моя крамничка', key: const ValueKey('world-shop-heading'), style: Theme.of(context).textTheme.headlineMedium),
             const SizedBox(height:12),
+            Card(
+              color: const Color(0xffffedda),
+              child: ListTile(
+                key: const ValueKey('shop-open-adventure'),
+                leading: const Icon(Icons.storefront_rounded),
+                title: const Text('Увійти до крамнички'),
+                subtitle: const Text('Пригода 1 · Відкрий свою крамничку'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                  builder: (_) => ShopAdventure(
+                    hero: questPet(quests.medalEquipped), name: petName,
+                    scope: accountId ?? 'guest',
+                  ),
+                )),
+              ),
+            ),
             if (widget.openToyIdea != null) FilledButton.tonalIcon(
               key: const ValueKey('shop-prepare-toy'),
               onPressed: () => openShopFlow(widget.openToyIdea!),
