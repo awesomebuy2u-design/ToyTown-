@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'decor_room_art.dart';
 import 'dimensional_toy.dart';
 
 enum _Piece {
@@ -58,9 +59,22 @@ enum _Flower {
 }
 
 class PlayroomScreen extends StatefulWidget {
-  const PlayroomScreen({super.key, required this.pet, this.onPlayWithToy});
+  const PlayroomScreen({super.key, required this.pet, this.onPlayWithToy})
+    : initialPack = null,
+      startsEvening = false;
+
+  const PlayroomScreen.fitting({
+    super.key,
+    required this.pet,
+    required DecorPack pack,
+    required this.startsEvening,
+  }) : initialPack = pack,
+       onPlayWithToy = null;
+
   final Widget pet;
   final VoidCallback? onPlayWithToy;
+  final DecorPack? initialPack;
+  final bool startsEvening;
 
   @override
   State<PlayroomScreen> createState() => _PlayroomScreenState();
@@ -91,10 +105,15 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
   _RoomToy? selectedToy;
   _RoomToy? toyNearPet;
   String? playMessage;
+  DecorPack? fittingPack;
+  bool fittingEvening = false;
+  bool get isFitting => widget.initialPack != null;
 
   @override
   void initState() {
     super.initState();
+    fittingPack = widget.initialPack;
+    fittingEvening = widget.startsEvening;
     restore();
   }
 
@@ -174,6 +193,9 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
   }
 
   void save() {
+    // A fitting edits only this screen's in-memory copy. It never persists
+    // changes to positions, toys, flowers, current theme, or light.
+    if (isFitting) return;
     final snapshot = jsonEncode({
       'walls': walls.name,
       'lampOn': lampOn,
@@ -311,8 +333,9 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
       case _Piece.chest:
         setState(() {
           chestOpen = !chestOpen;
-          playMessage =
-              chestOpen ? 'Обери іграшку зі скрині' : 'Скриню закрито';
+          playMessage = chestOpen
+              ? 'Обери іграшку зі скрині'
+              : 'Скриню закрито';
         });
     }
   }
@@ -329,12 +352,12 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
   }
 
   IconData pieceIcon(_Piece piece) => switch (piece) {
-        _Piece.lamp when lampOn => Icons.lightbulb_rounded,
-        _Piece.plant when watering == 3 => Icons.local_florist_rounded,
-        _Piece.plant when watering > 0 => Icons.eco_rounded,
-        _Piece.chest when chestOpen => Icons.toys_rounded,
-        _ => piece.icon,
-      };
+    _Piece.lamp when lampOn => Icons.lightbulb_rounded,
+    _Piece.plant when watering == 3 => Icons.local_florist_rounded,
+    _Piece.plant when watering > 0 => Icons.eco_rounded,
+    _Piece.chest when chestOpen => Icons.toys_rounded,
+    _ => piece.icon,
+  };
 
   String pieceLabel(_Piece piece) => !playing
       ? piece.label
@@ -372,7 +395,8 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
     if (playing) {
       if (piece != _Piece.pet ||
           petHops == 0 ||
-          MediaQuery.disableAnimationsOf(context)) return tile;
+          MediaQuery.disableAnimationsOf(context))
+        return tile;
       return TweenAnimationBuilder<double>(
         key: ValueKey(petHops),
         tween: Tween(begin: 0, end: 1),
@@ -398,28 +422,28 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
   }
 
   Widget pieceView(_Piece piece, {bool marked = false}) => Container(
-        width: pieceSize,
-        height: pieceSize,
-        decoration: BoxDecoration(
-          color: piece.colour,
-          borderRadius: BorderRadius.circular(17),
-          border: Border.all(
-            color: marked ? const Color(0xFF4B4079) : Colors.white,
-            width: 3,
-          ),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x280D2033),
-              blurRadius: 7,
-              offset: Offset(0, 4),
-            ),
-          ],
+    width: pieceSize,
+    height: pieceSize,
+    decoration: BoxDecoration(
+      color: piece.colour,
+      borderRadius: BorderRadius.circular(17),
+      border: Border.all(
+        color: marked ? const Color(0xFF4B4079) : Colors.white,
+        width: 3,
+      ),
+      boxShadow: const [
+        BoxShadow(
+          color: Color(0x280D2033),
+          blurRadius: 7,
+          offset: Offset(0, 4),
         ),
-        alignment: Alignment.center,
-        child: piece == _Piece.pet
-            ? Padding(padding: const EdgeInsets.all(3), child: widget.pet)
-            : Icon(pieceIcon(piece), size: 31, color: const Color(0xFF44365C)),
-      );
+      ],
+    ),
+    alignment: Alignment.center,
+    child: piece == _Piece.pet
+        ? Padding(padding: const EdgeInsets.all(3), child: widget.pet)
+        : Icon(pieceIcon(piece), size: 31, color: const Color(0xFF44365C)),
+  );
 
   void moveToy(_RoomToy item) {
     final goingToPet = toyNearPet != item;
@@ -435,21 +459,21 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
   }
 
   Widget toySprite(_RoomToy item, {bool marked = false}) => SizedBox.square(
-        dimension: toySize,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: item.colour.withValues(alpha: .35),
-            border: marked
-                ? Border.all(color: const Color(0xFF4B4079), width: 2)
-                : null,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(3),
-            child: DimensionalToy(icon: item.icon, color: item.colour),
-          ),
-        ),
-      );
+    dimension: toySize,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: item.colour.withValues(alpha: .35),
+        border: marked
+            ? Border.all(color: const Color(0xFF4B4079), width: 2)
+            : null,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(3),
+        child: DimensionalToy(icon: item.icon, color: item.colour),
+      ),
+    ),
+  );
 
   Widget carpetToy(_RoomToy item, Size size) {
     final pet = positions[_Piece.pet]!;
@@ -461,8 +485,8 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
     final label = playing
         ? near
-            ? 'Повернути на килимок'
-            : 'Підкотити до улюбленця'
+              ? 'Повернути на килимок'
+              : 'Підкотити до улюбленця'
         : '${item.label} · пересунути';
 
     return AnimatedPositioned(
@@ -471,12 +495,14 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
           ? const Duration(milliseconds: 320)
           : Duration.zero,
       curve: Curves.easeOutCubic,
-      left: (near ? targetX : rest.dx * size.width).clamp(
+      left:
+          (near ? targetX : rest.dx * size.width).clamp(
             toySize / 2,
             size.width - toySize / 2,
           ) -
           toySize / 2,
-      top: (near ? targetY : rest.dy * size.height).clamp(
+      top:
+          (near ? targetY : rest.dy * size.height).clamp(
             toySize / 2,
             size.height - toySize / 2,
           ) -
@@ -525,266 +551,296 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
   }
 
   Widget room() => Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: AspectRatio(
-            aspectRatio: 1.19,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final size = constraints.biggest;
-                return ClipRRect(
-                  borderRadius: BorderRadius.circular(24),
-                  child: DragTarget<Object>(
-                    key: stage,
-                    onWillAcceptWithDetails: (details) =>
-                        details.data is _Piece || details.data is _RoomToy,
-                    onAcceptWithDetails: (details) =>
-                        placeAt(details.data, details.offset),
-                    builder: (context, _, __) => Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          key: const ValueKey('playroom-floor'),
-                          onTapUp: (details) {
-                            final item = selected ?? selectedToy;
-                            if (item != null)
-                              placeAt(item, details.globalPosition);
-                          },
-                          child: CustomPaint(
-                            key: const ValueKey('playroom-scene'),
-                            painter: _RoomPainter(walls),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 480),
+      child: AspectRatio(
+        aspectRatio: 1.19,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final size = constraints.biggest;
+            return ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: DragTarget<Object>(
+                key: stage,
+                onWillAcceptWithDetails: (details) =>
+                    details.data is _Piece || details.data is _RoomToy,
+                onAcceptWithDetails: (details) =>
+                    placeAt(details.data, details.offset),
+                builder: (context, _, __) => Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      key: const ValueKey('playroom-floor'),
+                      onTapUp: (details) {
+                        final item = selected ?? selectedToy;
+                        if (item != null) placeAt(item, details.globalPosition);
+                      },
+                      child: CustomPaint(
+                        key: const ValueKey('playroom-scene'),
+                        painter: switch (fittingPack) {
+                          final pack? => DecorRoomPainter(pack, fittingEvening),
+                          null => _RoomPainter(walls),
+                        },
+                      ),
+                    ),
+                    if (windowsill.isNotEmpty)
+                      Positioned(
+                        left: size.width * .34,
+                        width: size.width * .32,
+                        top: size.height * .27,
+                        height: size.height * .16,
+                        child: IgnorePointer(
+                          child: Semantics(
+                            image: true,
+                            label:
+                                'На підвіконні: ${windowsill.map((f) => f.label).join(', ')}',
+                            child: CustomPaint(
+                              key: const ValueKey('playroom-windowsill'),
+                              painter: _WindowsillPainter(List.of(windowsill)),
+                            ),
                           ),
                         ),
-                        if (windowsill.isNotEmpty)
-                          Positioned(
-                            left: size.width * .34,
-                            width: size.width * .32,
-                            top: size.height * .27,
-                            height: size.height * .16,
-                            child: IgnorePointer(
-                              child: Semantics(
-                                image: true,
-                                label:
-                                    'На підвіконні: ${windowsill.map((f) => f.label).join(', ')}',
-                                child: CustomPaint(
-                                  key: const ValueKey('playroom-windowsill'),
-                                  painter:
-                                      _WindowsillPainter(List.of(windowsill)),
-                                ),
+                      ),
+                    if (lampOn)
+                      Positioned(
+                        left: positions[_Piece.lamp]!.dx * size.width - 80,
+                        top: positions[_Piece.lamp]!.dy * size.height - 80,
+                        child: IgnorePointer(
+                          child: Container(
+                            width: 160,
+                            height: 160,
+                            decoration: const BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: RadialGradient(
+                                colors: [Color(0xD9FFF4A3), Color(0x00FFF4A3)],
                               ),
                             ),
                           ),
-                        if (lampOn)
-                          Positioned(
-                            left: positions[_Piece.lamp]!.dx * size.width - 80,
-                            top: positions[_Piece.lamp]!.dy * size.height - 80,
-                            child: IgnorePointer(
-                              child: Container(
-                                width: 160,
-                                height: 160,
-                                decoration: const BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  gradient: RadialGradient(
-                                    colors: [
-                                      Color(0xD9FFF4A3),
-                                      Color(0x00FFF4A3)
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        for (final piece in _Piece.values)
-                          Positioned(
-                            left: positions[piece]!.dx * size.width -
-                                pieceSize / 2,
-                            top: positions[piece]!.dy * size.height -
-                                pieceSize / 2,
-                            child: roomItem(piece),
-                          ),
-                        for (final item in floorToys.keys)
-                          carpetToy(item, size),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
+                        ),
+                      ),
+                    for (final piece in _Piece.values)
+                      Positioned(
+                        left: positions[piece]!.dx * size.width - pieceSize / 2,
+                        top: positions[piece]!.dy * size.height - pieceSize / 2,
+                        child: roomItem(piece),
+                      ),
+                    for (final item in floorToys.keys) carpetToy(item, size),
+                  ],
+                ),
+              ),
+            );
+          },
         ),
-      );
+      ),
+    ),
+  );
+
+  Widget fittingOptions() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Text(
+        'Рухайте меблі або грайтеся з іграшками. Зміни в примірці не зберігаються.',
+      ),
+      const SizedBox(height: 6),
+      Wrap(
+        spacing: 8,
+        children: [
+          ChoiceChip(
+            key: const ValueKey('fitting-original'),
+            label: const Text('Моя кімната'),
+            selected: fittingPack == null,
+            onSelected: (_) => setState(() => fittingPack = null),
+          ),
+          for (final pack in DecorPack.values)
+            ChoiceChip(
+              key: ValueKey('fitting-${pack.name}'),
+              label: Text(pack.title),
+              selected: fittingPack == pack,
+              onSelected: (_) => setState(() => fittingPack = pack),
+            ),
+        ],
+      ),
+      SwitchListTile(
+        key: const ValueKey('fitting-evening'),
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Вечірнє світло'),
+        value: fittingPack != null && fittingEvening,
+        onChanged: fittingPack == null
+            ? null
+            : (value) => setState(() => fittingEvening = value),
+      ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        backgroundColor: const Color(0xFFFFF8EE),
-        appBar: AppBar(
-          title: const Text('Ігрова кімната'),
-          actions: [
-            IconButton(
-              tooltip: 'Початкове оформлення',
-              onPressed: ready ? reset : null,
-              icon: const Icon(Icons.restart_alt_rounded),
-            ),
-          ],
-        ),
-        body: SafeArea(
-          child: !ready
-              ? const Center(child: CircularProgressIndicator())
-              : ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
+    backgroundColor: const Color(0xFFFFF8EE),
+    appBar: AppBar(
+      title: Text(isFitting ? 'Примірка декору' : 'Ігрова кімната'),
+      actions: [
+        if (!isFitting)
+          IconButton(
+            tooltip: 'Початкове оформлення',
+            onPressed: ready ? reset : null,
+            icon: const Icon(Icons.restart_alt_rounded),
+          ),
+      ],
+    ),
+    body: SafeArea(
+      child: !ready
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (isFitting) fittingOptions(),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('Облаштувати')),
+                      ButtonSegment(value: true, label: Text('Грати')),
+                    ],
+                    selected: {playing},
+                    onSelectionChanged: (value) => setState(() {
+                      playing = value.single;
+                      tendingPlant = false;
+                      selected = null;
+                      selectedToy = null;
+                      petHops = 0;
+                      toyNearPet = null;
+                      playMessage = null;
+                    }),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                room(),
+                const SizedBox(height: 12),
+                if (playing) ...[
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      playMessage ??
+                          (floorToys.isEmpty
+                              ? 'Відкрий скриню, щоб дістати іграшки.'
+                              : 'Торкнися іграшки, щоб підкотити її до улюбленця, або перетягни по підлозі.'),
+                    ),
+                  ),
+                  if (tendingPlant && watering == 3)
                     Align(
                       alignment: Alignment.centerLeft,
-                      child: SegmentedButton<bool>(
-                        segments: const [
-                          ButtonSegment(
-                              value: false, label: Text('Облаштувати')),
-                          ButtonSegment(value: true, label: Text('Грати')),
-                        ],
-                        selected: {playing},
-                        onSelectionChanged: (value) => setState(() {
-                          playing = value.single;
-                          tendingPlant = false;
-                          selected = null;
-                          selectedToy = null;
-                          petHops = 0;
-                          toyNearPet = null;
-                          playMessage = null;
-                        }),
+                      child: FilledButton.tonalIcon(
+                        onPressed: pickFlower,
+                        icon: const Icon(Icons.local_florist_outlined),
+                        label: Text(
+                          windowsill.length == 3
+                              ? 'Замінити найдавнішу квітку'
+                              : 'Поставити на підвіконня',
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    room(),
-                    const SizedBox(height: 12),
-                    if (playing) ...[
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          playMessage ??
-                              (floorToys.isEmpty
-                                  ? 'Відкрий скриню, щоб дістати іграшки.'
-                                  : 'Торкнися іграшки, щоб підкотити її до улюбленця, або перетягни по підлозі.'),
-                        ),
-                      ),
-                      if (tendingPlant && watering == 3)
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: FilledButton.tonalIcon(
-                            onPressed: pickFlower,
-                            icon: const Icon(Icons.local_florist_outlined),
-                            label: Text(
-                              windowsill.length == 3
-                                  ? 'Замінити найдавнішу квітку'
-                                  : 'Поставити на підвіконня',
-                            ),
+                  if (watering == 0 &&
+                      (tendingPlant || !chestOpen && playMessage == null))
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        for (final seed in _Flower.values)
+                          ChoiceChip(
+                            label: Text(seed.label),
+                            selected: flower == seed,
+                            onSelected: (_) {
+                              setState(() {
+                                flower = seed;
+                                playMessage =
+                                    '${seed.label} · полий вазон тричі.';
+                              });
+                              save();
+                            },
                           ),
-                        ),
-                      if (watering == 0 &&
-                          (tendingPlant || !chestOpen && playMessage == null))
-                        Wrap(
-                          spacing: 6,
-                          children: [
-                            for (final seed in _Flower.values)
-                              ChoiceChip(
-                                label: Text(seed.label),
-                                selected: flower == seed,
-                                onSelected: (_) {
-                                  setState(() {
-                                    flower = seed;
-                                    playMessage =
-                                        '${seed.label} · полий вазон тричі.';
-                                  });
-                                  save();
-                                },
-                              ),
-                          ],
-                        ),
-                      if (chestOpen)
-                        Wrap(
-                          spacing: 8,
-                          children: [
-                            for (final item in _RoomToy.values)
-                              ChoiceChip(
-                                avatar: Icon(item.icon),
-                                label: Text(item.label),
-                                selected: floorToys.containsKey(item),
-                                onSelected: (chosen) => chosen
-                                    ? takeFromChest(item)
-                                    : putAway(item),
-                              ),
-                          ],
-                        ),
-                    ] else ...[
-                      Text(
-                        selectedToy != null
-                            ? '${selectedToy!.label} · торкнися місця на підлозі.'
-                            : selected == null
-                                ? 'Перетягни предмет або торкнися його, а тоді місця в кімнаті.'
-                                : '${selected!.label} · обери місце в кімнаті.',
-                      ),
-                      if (selectedToy case final item?)
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton.icon(
-                            onPressed: () => putAway(item),
-                            icon: const Icon(Icons.inventory_2_outlined),
-                            label: const Text('Прибрати в скриню'),
+                      ],
+                    ),
+                  if (chestOpen)
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final item in _RoomToy.values)
+                          ChoiceChip(
+                            avatar: Icon(item.icon),
+                            label: Text(item.label),
+                            selected: floorToys.containsKey(item),
+                            onSelected: (chosen) =>
+                                chosen ? takeFromChest(item) : putAway(item),
                           ),
+                      ],
+                    ),
+                ] else ...[
+                  Text(
+                    selectedToy != null
+                        ? '${selectedToy!.label} · торкнися місця на підлозі.'
+                        : selected == null
+                        ? 'Перетягни предмет або торкнися його, а тоді місця в кімнаті.'
+                        : '${selected!.label} · обери місце в кімнаті.',
+                  ),
+                  if (selectedToy case final item?)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () => putAway(item),
+                        icon: const Icon(Icons.inventory_2_outlined),
+                        label: const Text('Прибрати в скриню'),
+                      ),
+                    ),
+                  if (selected case final piece?)
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        TextButton(
+                          onPressed: () => place(piece, const Offset(.2, .73)),
+                          child: const Text('Ліворуч'),
                         ),
-                      if (selected case final piece?)
-                        Wrap(
-                          spacing: 6,
-                          children: [
-                            TextButton(
-                              onPressed: () =>
-                                  place(piece, const Offset(.2, .73)),
-                              child: const Text('Ліворуч'),
-                            ),
-                            TextButton(
-                              onPressed: () =>
-                                  place(piece, const Offset(.5, .73)),
-                              child: const Text('По центру'),
-                            ),
-                            TextButton(
-                              onPressed: () =>
-                                  place(piece, const Offset(.8, .73)),
-                              child: const Text('Праворуч'),
-                            ),
-                          ],
+                        TextButton(
+                          onPressed: () => place(piece, const Offset(.5, .73)),
+                          child: const Text('По центру'),
                         ),
-                      const SizedBox(height: 18),
-                      Text(
-                        'Колір стін',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 4),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          for (final wall in _Walls.values)
-                            ChoiceChip(
-                              avatar:
-                                  CircleAvatar(backgroundColor: wall.colour),
-                              label: Text(wall.label),
-                              selected: walls == wall,
-                              onSelected: (_) {
-                                setState(() => walls = wall);
-                                save();
-                              },
-                            ),
-                        ],
-                      ),
-                    ],
-                    if (saveFailed)
-                      TextButton(
-                        onPressed: save,
-                        child: const Text('Повторити збереження кімнати'),
-                      ),
+                        TextButton(
+                          onPressed: () => place(piece, const Offset(.8, .73)),
+                          child: const Text('Праворуч'),
+                        ),
+                      ],
+                    ),
+                  if (!isFitting) ...[
+                    const SizedBox(height: 18),
+                    Text(
+                      'Колір стін',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final wall in _Walls.values)
+                          ChoiceChip(
+                            avatar: CircleAvatar(backgroundColor: wall.colour),
+                            label: Text(wall.label),
+                            selected: walls == wall,
+                            onSelected: (_) {
+                              setState(() => walls = wall);
+                              save();
+                            },
+                          ),
+                      ],
+                    ),
                   ],
-                ),
-        ),
-      );
+                ],
+                if (saveFailed)
+                  TextButton(
+                    onPressed: save,
+                    child: const Text('Повторити збереження кімнати'),
+                  ),
+              ],
+            ),
+    ),
+  );
 }
 
 class _WindowsillPainter extends CustomPainter {

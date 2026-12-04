@@ -111,8 +111,8 @@ class WorldScreen extends StatelessWidget {
     openPartnerStores: () => Navigator.of(context).push<void>(MaterialPageRoute(
       builder: (_) => hasBackend ? const AuthGate(partners: true) : const SetupScreen(),
     )),
-    openDecorPacks: () => Navigator.of(context).push<void>(MaterialPageRoute(
-      builder: (_) => hasBackend ? const AuthGate(decorPacks: true) : const SetupScreen(),
+    openDecorPacks: (pet) => Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) => hasBackend ? AuthGate(decorPacksPet: pet) : const SetupScreen(),
     )),
     openMyListings: () => openOnline(context, 1),
     openReview: () => openOnline(context, 2),
@@ -161,9 +161,10 @@ class SetupScreen extends StatelessWidget {
 
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key, this.initialTab = 0, this.shops = false, this.browsing = false,
-    this.exchangeFirst = false, this.contactListing, this.labelRequest, this.partners = false, this.compareListing, this.decorPacks = false});
+    this.exchangeFirst = false, this.contactListing, this.labelRequest, this.partners = false, this.compareListing, this.decorPacksPet});
   final int initialTab;
-  final bool shops, browsing, exchangeFirst, partners, decorPacks;
+  final bool shops, browsing, exchangeFirst, partners;
+  final Widget? decorPacksPet;
   final Listing? contactListing, compareListing;
   final ({String family, List<String> labels})? labelRequest;
 
@@ -212,7 +213,9 @@ class AuthGate extends StatelessWidget {
               },
             );
           }
-          if (decorPacks) return DecorPacksScreen(close: GuardianScope.of(context)!.close);
+          if (decorPacksPet case final pet?) {
+            return DecorPacksScreen(pet: pet, close: GuardianScope.of(context)!.close);
+          }
           if (partners) return PartnerOffersScreen(client: apiFor(context),
             close: GuardianScope.of(context)?.close);
           if (compareListing case final Listing listing) {
