@@ -29,7 +29,14 @@ enum TownQuest {
       'Касета «Світла стежка»',
       'Листок, сонце й місяць освітили стежку. Улюбленець знайшов дорогу додому.',
       Icons.nightlight_round,
-      Color(0xFFE2DEF9));
+      Color(0xFFE2DEF9)),
+  tidy(
+      'Порядок у кімнаті',
+      'Допоможи улюбленцю зібрати три іграшки й віднести їх до скрині.',
+      'Касета «Скарби в скрині»',
+      'М’яч, потяг і кубики повернулися до скрині. Час для наступної гри!',
+      Icons.toys_rounded,
+      Color(0xFFFFE1C1));
 
   const TownQuest(this.title, this.task, this.cassette, this.memoryText,
       this.icon, this.colour);
@@ -40,6 +47,7 @@ enum TownQuest {
   String get storageKey => 'toytown.quests.v1.$name';
 
   static const medalQuests = [playroom, memory, sorting];
+  static const mainQuests = [...medalQuests, lanterns];
 }
 
 class TownQuestProgress extends ChangeNotifier {
@@ -56,7 +64,7 @@ class TownQuestProgress extends ChangeNotifier {
   final _saving = <TownQuest>{};
   bool _disposed = false;
 
-  int get count => _completed.length;
+  int get count => TownQuest.mainQuests.where(isComplete).length;
   bool get medalUnlocked => TownQuest.medalQuests.every(isComplete);
   bool get medalEquipped => medalUnlocked && _medalEquipped;
   bool get canChangeMedal => medalUnlocked && _medalReady && !_savingMedal;
@@ -200,7 +208,7 @@ class TownQuestScreen extends StatelessWidget {
                                       Theme.of(context).textTheme.titleLarge),
                               const SizedBox(height: 4),
                               Text(
-                                  'Касети: ${progress.count} із ${TownQuest.values.length}'),
+                                  'Касети: ${progress.count} із ${TownQuest.mainQuests.length}'),
                             ],
                           ),
                         ),
@@ -222,10 +230,14 @@ class TownQuestScreen extends StatelessWidget {
                   if (progress.medalSaveFailed)
                     const Text('Не вдалося зберегти вибір. Спробуй ще раз.'),
                 ] else
-                  const Text(
-                      'Перші три квести відкривають медаль героя.'),
+                  const Text('Перші три квести відкривають медаль героя.'),
                 const SizedBox(height: 12),
-                for (final quest in TownQuest.values)
+                for (final quest in TownQuest.values) ...[
+                  if (quest == TownQuest.tidy)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                      child: Text('Додатковий квест'),
+                    ),
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Card(
@@ -257,9 +269,12 @@ class TownQuestScreen extends StatelessWidget {
                                   ? quest.cassette
                                   : switch (quest) {
                                       TownQuest.playroom => 'До кімнати',
-                                      TownQuest.memory => 'Зіграти в «Знайди пару»',
+                                      TownQuest.memory =>
+                                        'Зіграти в «Знайди пару»',
                                       TownQuest.sorting => 'Розкласти іграшки',
-                                      TownQuest.lanterns => 'До вечірнього парку',
+                                      TownQuest.lanterns =>
+                                        'До вечірнього парку',
+                                      TownQuest.tidy => 'Зібрати іграшки',
                                     }),
                             ),
                           ],
@@ -267,6 +282,7 @@ class TownQuestScreen extends StatelessWidget {
                       ),
                     ),
                   ),
+                ],
                 if (progress.hasUnsaved)
                   TextButton(
                     onPressed: progress.retry,
