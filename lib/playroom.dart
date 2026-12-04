@@ -5,12 +5,18 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'dimensional_toy.dart';
+
 enum _Piece {
   pet('Улюбленець', Icons.pets, Color(0xFFFFDFC3), Offset(.5, .72)),
   lamp('Лампа', Icons.light_rounded, Color(0xFFFFE4A0), Offset(.18, .58)),
   plant('Вазон', Icons.yard_rounded, Color(0xFFD2E9C8), Offset(.82, .59)),
   chest(
-      'Скриня', Icons.inventory_2_rounded, Color(0xFFE2D5FB), Offset(.74, .84));
+    'Скриня',
+    Icons.inventory_2_rounded,
+    Color(0xFFE2D5FB),
+    Offset(.74, .84),
+  );
 
   const _Piece(this.label, this.icon, this.colour, this.start);
   final String label;
@@ -62,6 +68,7 @@ class PlayroomScreen extends StatefulWidget {
 class _PlayroomScreenState extends State<PlayroomScreen> {
   static const storageKey = 'toytown.playroom.v1';
   static const pieceSize = 54.0;
+  static const toySize = 48.0;
   final storage = SharedPreferencesAsync();
   final positions = {for (final piece in _Piece.values) piece: piece.start};
   final stage = GlobalKey();
@@ -78,8 +85,10 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
   final windowsill = <_Flower>[];
   bool tendingPlant = false;
   int petHops = 0;
-  _RoomToy? toy;
-  bool toyNearPet = false;
+  final floorToys = <_RoomToy, Offset>{};
+  _RoomToy? activeToy;
+  _RoomToy? selectedToy;
+  _RoomToy? toyNearPet;
   String? playMessage;
 
   @override
@@ -93,6 +102,9 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
 
   Offset roomPosition(double x, double y) =>
       Offset(bounded(x, .13, .87), bounded(y, .48, .87));
+
+  Offset floorPosition(double x, double y) =>
+      Offset(bounded(x, .13, .87), bounded(y, .65, .86));
 
   Future<void> restore() async {
     try {
@@ -120,9 +132,26 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
               }
             }
           }
+          final savedToys = data['floorToys'];
           for (final item in _RoomToy.values) {
-            if (item.name == data['toy']) toy = item;
+            final saved = savedToys is Map ? savedToys[item.name] : null;
+            if (saved is List &&
+                saved.length == 2 &&
+                saved[0] is num &&
+                saved[1] is num) {
+              floorToys[item] = floorPosition(
+                (saved[0] as num).toDouble(),
+                (saved[1] as num).toDouble(),
+              );
+            } else if (savedToys == null && item.name == data['toy']) {
+              // Preserve the toy and its original position from old room saves.
+              floorToys[item] = const Offset(.24, .77);
+            }
+            if (item.name == data['toy'] && floorToys.containsKey(item)) {
+              activeToy = item;
+            }
           }
+          activeToy ??= floorToys.isEmpty ? null : floorToys.keys.first;
           for (final piece in _Piece.values) {
             final saved = data[piece.name];
             if (saved is List &&
@@ -150,7 +179,11 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
       'watering': watering,
       'flower': flower.name,
       'windowsill': [for (final item in windowsill) item.name],
-      'toy': toy?.name,
+      'toy': activeToy?.name,
+      'floorToys': {
+        for (final entry in floorToys.entries)
+          entry.key.name: [entry.value.dx, entry.value.dy],
+      },
       for (final entry in positions.entries)
         entry.key.name: [entry.value.dx, entry.value.dy],
     });
@@ -178,11 +211,55 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
     save();
   }
 
-  void placeAt(_Piece piece, Offset screenPoint) {
+  void placeAt(Object item, Offset screenPoint) {
     final box = stage.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null) return;
+    if (box == null || box.size.isEmpty) return;
     final point = box.globalToLocal(screenPoint);
-    place(piece, Offset(point.dx / box.size.width, point.dy / box.size.height));
+    final position = Offset(
+      point.dx / box.size.width,
+      point.dy / box.size.height,
+    );
+    if (item is _Piece) {
+      place(item, position);
+    } else if (item is _RoomToy && floorToys.containsKey(item)) {
+      setState(() {
+        floorToys[item] = floorPosition(position.dx, position.dy);
+        if (toyNearPet == item) toyNearPet = null;
+        selectedToy = null;
+        playMessage = '${item.label} · на підлозі';
+      });
+      save();
+    }
+  }
+
+  void takeFromChest(_RoomToy item) {
+    if (floorToys.containsKey(item)) return;
+    const spots = [Offset(.24, .77), Offset(.39, .86), Offset(.67, .69)];
+    final position = spots.firstWhere(
+      (spot) =>
+          floorToys.values.every((other) => (spot - other).distance > .17),
+      orElse: () => spots[item.index],
+    );
+    setState(() {
+      floorToys[item] = position;
+      activeToy = item;
+      toyNearPet = null;
+      playMessage = 'Перетягни іграшку або підкоти її до улюбленця.';
+    });
+    save();
+  }
+
+  void putAway(_RoomToy item) {
+    if (!floorToys.containsKey(item)) return;
+    setState(() {
+      floorToys.remove(item);
+      if (activeToy == item)
+        activeToy = floorToys.isEmpty ? null : floorToys.keys.first;
+      if (selectedToy == item) selectedToy = null;
+      if (toyNearPet == item) toyNearPet = null;
+      playMessage = 'Іграшку повернуто у скриню';
+    });
+    save();
   }
 
   void reset() {
@@ -196,8 +273,10 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
       windowsill.clear();
       tendingPlant = false;
       petHops = 0;
-      toy = null;
-      toyNearPet = false;
+      floorToys.clear();
+      activeToy = null;
+      selectedToy = null;
+      toyNearPet = null;
       playMessage = null;
       for (final piece in _Piece.values) {
         positions[piece] = piece.start;
@@ -279,7 +358,10 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
             if (playing) {
               playWith(piece);
             } else {
-              setState(() => selected = piece);
+              setState(() {
+                selected = piece;
+                selectedToy = null;
+              });
             }
           },
           child: pieceView(piece, marked: focused),
@@ -321,10 +403,15 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
           color: piece.colour,
           borderRadius: BorderRadius.circular(17),
           border: Border.all(
-              color: marked ? const Color(0xFF4B4079) : Colors.white, width: 3),
+            color: marked ? const Color(0xFF4B4079) : Colors.white,
+            width: 3,
+          ),
           boxShadow: const [
             BoxShadow(
-                color: Color(0x280D2033), blurRadius: 7, offset: Offset(0, 4))
+              color: Color(0x280D2033),
+              blurRadius: 7,
+              offset: Offset(0, 4),
+            ),
           ],
         ),
         alignment: Alignment.center,
@@ -333,54 +420,106 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
             : Icon(pieceIcon(piece), size: 31, color: const Color(0xFF44365C)),
       );
 
-  void moveToy() {
+  void moveToy(_RoomToy item) {
+    final goingToPet = toyNearPet != item;
     setState(() {
-      toyNearPet = !toyNearPet;
-      if (toyNearPet) petHops++;
-      playMessage = toyNearPet
+      activeToy = item;
+      toyNearPet = goingToPet ? item : null;
+      if (goingToPet) petHops++;
+      playMessage = goingToPet
           ? 'Улюбленець грається з іграшкою!'
           : 'Іграшка знову на килимку.';
     });
-    if (toyNearPet) widget.onPlayWithToy?.call();
+    if (goingToPet) widget.onPlayWithToy?.call();
   }
 
+  Widget toySprite(_RoomToy item, {bool marked = false}) => SizedBox.square(
+        dimension: toySize,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: item.colour.withValues(alpha: .35),
+            border: marked
+                ? Border.all(color: const Color(0xFF4B4079), width: 2)
+                : null,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(3),
+            child: DimensionalToy(icon: item.icon, color: item.colour),
+          ),
+        ),
+      );
+
   Widget carpetToy(_RoomToy item, Size size) {
-    const tile = 48.0;
     final pet = positions[_Piece.pet]!;
-    final petX = pet.dx * size.width;
-    final targetX = petX + (pet.dx < .32 ? 48 : -48);
+    final rest = floorToys[item]!;
+    final near = toyNearPet == item;
+    final selectedHere = selectedToy == item;
+    final targetX = pet.dx * size.width + (pet.dx < .32 ? toySize : -toySize);
     final targetY = pet.dy * size.height + 22;
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    final label = playing
+        ? near
+            ? 'Повернути на килимок'
+            : 'Підкотити до улюбленця'
+        : '${item.label} · пересунути';
 
     return AnimatedPositioned(
-      key: const ValueKey('playroom-carpet-toy'),
+      key: ValueKey('playroom-floor-${item.name}'),
       duration: playing && !reducedMotion
           ? const Duration(milliseconds: 320)
           : Duration.zero,
       curve: Curves.easeOutCubic,
-      left: (toyNearPet ? targetX : size.width * .24) - tile / 2,
-      top: (toyNearPet ? targetY : size.height * .77)
-              .clamp(tile / 2, size.height - tile / 2) -
-          tile / 2,
-      width: tile,
-      height: tile,
-      child: playing
-          ? Tooltip(
-              message: toyNearPet
-                  ? 'Повернути на килимок'
-                  : 'Підкотити до улюбленця',
+      left: (near ? targetX : rest.dx * size.width).clamp(
+            toySize / 2,
+            size.width - toySize / 2,
+          ) -
+          toySize / 2,
+      top: (near ? targetY : rest.dy * size.height).clamp(
+            toySize / 2,
+            size.height - toySize / 2,
+          ) -
+          toySize / 2,
+      width: toySize,
+      height: toySize,
+      child: SizedBox.expand(
+        key: activeToy == item ? const ValueKey('playroom-carpet-toy') : null,
+        child: Draggable<_RoomToy>(
+          data: item,
+          maxSimultaneousDrags: 1,
+          dragAnchorStrategy: pointerDragAnchorStrategy,
+          feedback: Transform.translate(
+            offset: const Offset(-toySize / 2, -toySize / 2),
+            child: toySprite(item, marked: true),
+          ),
+          childWhenDragging: Opacity(opacity: .3, child: toySprite(item)),
+          child: Semantics(
+            label: '${item.label} на підлозі',
+            selected: selectedHere,
+            child: Tooltip(
+              message: label,
               child: Material(
+                type: MaterialType.transparency,
                 shape: const CircleBorder(),
-                color: item.colour,
                 child: InkWell(
                   customBorder: const CircleBorder(),
-                  onTap: moveToy,
-                  child:
-                      Icon(item.icon, size: 28, color: const Color(0xFF44365C)),
+                  onTap: () {
+                    if (playing) {
+                      moveToy(item);
+                    } else {
+                      setState(() {
+                        selected = null;
+                        selectedToy = item;
+                      });
+                    }
+                  },
+                  child: toySprite(item, marked: selectedHere),
                 ),
               ),
-            )
-          : IgnorePointer(child: Icon(item.icon, size: 30, color: item.colour)),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -389,75 +528,86 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
           constraints: const BoxConstraints(maxWidth: 480),
           child: AspectRatio(
             aspectRatio: 1.19,
-            child: LayoutBuilder(builder: (context, constraints) {
-              final size = constraints.biggest;
-              return ClipRRect(
-                borderRadius: BorderRadius.circular(24),
-                child: DragTarget<_Piece>(
-                  key: stage,
-                  onAcceptWithDetails: (details) =>
-                      placeAt(details.data, details.offset),
-                  builder: (context, _, __) => Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTapUp: (details) {
-                          final piece = selected;
-                          if (piece != null)
-                            placeAt(piece, details.globalPosition);
-                        },
-                        child: CustomPaint(painter: _RoomPainter(walls.colour)),
-                      ),
-                      if (windowsill.isNotEmpty)
-                        Positioned(
-                          left: size.width * .34,
-                          width: size.width * .32,
-                          top: size.height * .27,
-                          height: size.height * .16,
-                          child: IgnorePointer(
-                            child: Semantics(
-                              image: true,
-                              label: 'На підвіконні: ${windowsill.map((f) => f.label).join(', ')}',
-                              child: CustomPaint(
-                                key: const ValueKey('playroom-windowsill'),
-                                painter: _WindowsillPainter(List.of(windowsill)),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final size = constraints.biggest;
+                return ClipRRect(
+                  borderRadius: BorderRadius.circular(24),
+                  child: DragTarget<Object>(
+                    key: stage,
+                    onWillAcceptWithDetails: (details) =>
+                        details.data is _Piece || details.data is _RoomToy,
+                    onAcceptWithDetails: (details) =>
+                        placeAt(details.data, details.offset),
+                    builder: (context, _, __) => Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          key: const ValueKey('playroom-floor'),
+                          onTapUp: (details) {
+                            final item = selected ?? selectedToy;
+                            if (item != null)
+                              placeAt(item, details.globalPosition);
+                          },
+                          child:
+                              CustomPaint(painter: _RoomPainter(walls.colour)),
+                        ),
+                        if (windowsill.isNotEmpty)
+                          Positioned(
+                            left: size.width * .34,
+                            width: size.width * .32,
+                            top: size.height * .27,
+                            height: size.height * .16,
+                            child: IgnorePointer(
+                              child: Semantics(
+                                image: true,
+                                label:
+                                    'На підвіконні: ${windowsill.map((f) => f.label).join(', ')}',
+                                child: CustomPaint(
+                                  key: const ValueKey('playroom-windowsill'),
+                                  painter:
+                                      _WindowsillPainter(List.of(windowsill)),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      if (lampOn)
-                        Positioned(
-                          left: positions[_Piece.lamp]!.dx * size.width - 80,
-                          top: positions[_Piece.lamp]!.dy * size.height - 80,
-                          child: IgnorePointer(
-                            child: Container(
-                              width: 160,
-                              height: 160,
-                              decoration: const BoxDecoration(
-                                shape: BoxShape.circle,
-                                gradient: RadialGradient(colors: [
-                                  Color(0xD9FFF4A3),
-                                  Color(0x00FFF4A3),
-                                ]),
+                        if (lampOn)
+                          Positioned(
+                            left: positions[_Piece.lamp]!.dx * size.width - 80,
+                            top: positions[_Piece.lamp]!.dy * size.height - 80,
+                            child: IgnorePointer(
+                              child: Container(
+                                width: 160,
+                                height: 160,
+                                decoration: const BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  gradient: RadialGradient(
+                                    colors: [
+                                      Color(0xD9FFF4A3),
+                                      Color(0x00FFF4A3)
+                                    ],
+                                  ),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      for (final piece in _Piece.values)
-                        Positioned(
-                          left:
-                              positions[piece]!.dx * size.width - pieceSize / 2,
-                          top: positions[piece]!.dy * size.height -
-                              pieceSize / 2,
-                          child: roomItem(piece),
-                        ),
-                      if (toy case final item?) carpetToy(item, size),
-                    ],
+                        for (final piece in _Piece.values)
+                          Positioned(
+                            left: positions[piece]!.dx * size.width -
+                                pieceSize / 2,
+                            top: positions[piece]!.dy * size.height -
+                                pieceSize / 2,
+                            child: roomItem(piece),
+                          ),
+                        for (final item in floorToys.keys)
+                          carpetToy(item, size),
+                      ],
+                    ),
                   ),
-                ),
-              );
-            }),
+                );
+              },
+            ),
           ),
         ),
       );
@@ -494,8 +644,9 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
                           playing = value.single;
                           tendingPlant = false;
                           selected = null;
+                          selectedToy = null;
                           petHops = 0;
-                          toyNearPet = false;
+                          toyNearPet = null;
                           playMessage = null;
                         }),
                       ),
@@ -506,10 +657,12 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
                     if (playing) ...[
                       Semantics(
                         liveRegion: true,
-                        child: Text(playMessage ??
-                            (toy == null
-                                ? 'Торкнися предметів у кімнаті.'
-                                : 'Торкнися іграшки, щоб підкотити її до улюбленця.')),
+                        child: Text(
+                          playMessage ??
+                              (floorToys.isEmpty
+                                  ? 'Відкрий скриню, щоб дістати іграшки.'
+                                  : 'Торкнися іграшки, щоб підкотити її до улюбленця, або перетягни по підлозі.'),
+                        ),
                       ),
                       if (tendingPlant && watering == 3)
                         Align(
@@ -517,12 +670,15 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
                           child: FilledButton.tonalIcon(
                             onPressed: pickFlower,
                             icon: const Icon(Icons.local_florist_outlined),
-                            label: Text(windowsill.length == 3
-                                ? 'Замінити найдавнішу квітку'
-                                : 'Поставити на підвіконня'),
+                            label: Text(
+                              windowsill.length == 3
+                                  ? 'Замінити найдавнішу квітку'
+                                  : 'Поставити на підвіконня',
+                            ),
                           ),
                         ),
-                      if (watering == 0 && (tendingPlant || !chestOpen && playMessage == null))
+                      if (watering == 0 &&
+                          (tendingPlant || !chestOpen && playMessage == null))
                         Wrap(
                           spacing: 6,
                           children: [
@@ -533,7 +689,8 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
                                 onSelected: (_) {
                                   setState(() {
                                     flower = seed;
-                                    playMessage = '${seed.label} · полий вазон тричі.';
+                                    playMessage =
+                                        '${seed.label} · полий вазон тричі.';
                                   });
                                   save();
                                 },
@@ -548,45 +705,56 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
                               ChoiceChip(
                                 avatar: Icon(item.icon),
                                 label: Text(item.label),
-                                selected: item == toy,
-                                onSelected: (chosen) {
-                                  setState(() {
-                                    toy = chosen ? item : null;
-                                    toyNearPet = false;
-                                    playMessage = chosen
-                                        ? 'Торкнися іграшки на килимку, щоб погратися з улюбленцем.'
-                                        : 'Іграшку повернуто у скриню';
-                                  });
-                                  save();
-                                },
+                                selected: floorToys.containsKey(item),
+                                onSelected: (chosen) => chosen
+                                    ? takeFromChest(item)
+                                    : putAway(item),
                               ),
                           ],
                         ),
                     ] else ...[
-                      Text(selected == null
-                          ? 'Перетягни предмет або торкнися його, а тоді місця в кімнаті.'
-                          : '${selected!.label} · обери місце в кімнаті.'),
+                      Text(
+                        selectedToy != null
+                            ? '${selectedToy!.label} · торкнися місця на підлозі.'
+                            : selected == null
+                                ? 'Перетягни предмет або торкнися його, а тоді місця в кімнаті.'
+                                : '${selected!.label} · обери місце в кімнаті.',
+                      ),
+                      if (selectedToy case final item?)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: () => putAway(item),
+                            icon: const Icon(Icons.inventory_2_outlined),
+                            label: const Text('Прибрати в скриню'),
+                          ),
+                        ),
                       if (selected case final piece?)
                         Wrap(
                           spacing: 6,
                           children: [
                             TextButton(
-                                onPressed: () =>
-                                    place(piece, const Offset(.2, .73)),
-                                child: const Text('Ліворуч')),
+                              onPressed: () =>
+                                  place(piece, const Offset(.2, .73)),
+                              child: const Text('Ліворуч'),
+                            ),
                             TextButton(
-                                onPressed: () =>
-                                    place(piece, const Offset(.5, .73)),
-                                child: const Text('По центру')),
+                              onPressed: () =>
+                                  place(piece, const Offset(.5, .73)),
+                              child: const Text('По центру'),
+                            ),
                             TextButton(
-                                onPressed: () =>
-                                    place(piece, const Offset(.8, .73)),
-                                child: const Text('Праворуч')),
+                              onPressed: () =>
+                                  place(piece, const Offset(.8, .73)),
+                              child: const Text('Праворуч'),
+                            ),
                           ],
                         ),
                       const SizedBox(height: 18),
-                      Text('Колір стін',
-                          style: Theme.of(context).textTheme.titleMedium),
+                      Text(
+                        'Колір стін',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                       const SizedBox(height: 4),
                       Wrap(
                         spacing: 8,
@@ -607,8 +775,9 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
                     ],
                     if (saveFailed)
                       TextButton(
-                          onPressed: save,
-                          child: const Text('Повторити збереження кімнати')),
+                        onPressed: save,
+                        child: const Text('Повторити збереження кімнати'),
+                      ),
                   ],
                 ),
         ),
@@ -626,7 +795,9 @@ class _WindowsillPainter extends CustomPainter {
     final brush = Paint()..isAntiAlias = true;
     for (var i = 0; i < flowers.length; i++) {
       final x = 48.0 + (i - (flowers.length - 1) / 2) * 30;
-      brush..color = const Color(0xFF49714B)..strokeWidth = 2.5;
+      brush
+        ..color = const Color(0xFF49714B)
+        ..strokeWidth = 2.5;
       canvas.drawLine(Offset(x, 11), Offset(x, 35), brush);
       canvas.drawOval(Rect.fromLTWH(x, 20, 9, 5), brush);
       final flower = flowers[i];
@@ -639,15 +810,32 @@ class _WindowsillPainter extends CustomPainter {
       canvas.translate(x, 11);
       brush.color = flower.colour;
       for (var j = 0; j < petals; j++) {
-        canvas.drawOval(Rect.fromLTWH(flower == _Flower.poppy ? -5 : -3,
-            -10, flower == _Flower.poppy ? 10 : 6, 11), brush);
+        canvas.drawOval(
+          Rect.fromLTWH(
+            flower == _Flower.poppy ? -5 : -3,
+            -10,
+            flower == _Flower.poppy ? 10 : 6,
+            11,
+          ),
+          brush,
+        );
         canvas.rotate(2 * math.pi / petals);
       }
-      canvas.drawCircle(Offset.zero, 3.2, brush..color = const Color(0xFFFFC54F));
+      canvas.drawCircle(
+        Offset.zero,
+        3.2,
+        brush..color = const Color(0xFFFFC54F),
+      );
       canvas.restore();
-      canvas.drawPath(Path()..moveTo(x - 8, 30)..lineTo(x + 8, 30)
-        ..lineTo(x + 5, 42)..lineTo(x - 5, 42)..close(),
-        brush..color = const Color(0xFFC67654));
+      canvas.drawPath(
+        Path()
+          ..moveTo(x - 8, 30)
+          ..lineTo(x + 8, 30)
+          ..lineTo(x + 5, 42)
+          ..lineTo(x - 5, 42)
+          ..close(),
+        brush..color = const Color(0xFFC67654),
+      );
     }
     canvas.restore();
   }
@@ -677,29 +865,40 @@ class _RoomPainter extends CustomPainter {
       brush..color = const Color(0xFFFFDCA8),
     );
     canvas.drawLine(
-        const Offset(0, 158),
-        const Offset(360, 158),
-        brush
-          ..color = const Color(0xFFFCF4E8)
-          ..strokeWidth = 7);
+      const Offset(0, 158),
+      const Offset(360, 158),
+      brush
+        ..color = const Color(0xFFFCF4E8)
+        ..strokeWidth = 7,
+    );
     brush
       ..color = const Color(0xFFEAC58C)
       ..strokeWidth = 1.5;
     for (final y in [183.0, 215.0, 255.0]) {
       canvas.drawLine(Offset(0, y), Offset(360, y), brush);
     }
-    canvas.drawOval(const Rect.fromLTWH(69, 182, 222, 98),
-        brush..color = const Color(0xFFE9A3A3));
-    canvas.drawOval(const Rect.fromLTWH(78, 190, 204, 82),
-        brush..color = const Color(0xFFFFC7C5));
+    canvas.drawOval(
+      const Rect.fromLTWH(69, 182, 222, 98),
+      brush..color = const Color(0xFFE9A3A3),
+    );
+    canvas.drawOval(
+      const Rect.fromLTWH(78, 190, 204, 82),
+      brush..color = const Color(0xFFFFC7C5),
+    );
     const window = Rect.fromLTWH(118, 23, 124, 108);
-    canvas.drawRRect(RRect.fromRectAndRadius(window, const Radius.circular(19)),
-        brush..color = const Color(0xFFFBF3E9));
     canvas.drawRRect(
-        RRect.fromRectAndRadius(window.deflate(8), const Radius.circular(11)),
-        brush..color = const Color(0xFFBEE5FA));
+      RRect.fromRectAndRadius(window, const Radius.circular(19)),
+      brush..color = const Color(0xFFFBF3E9),
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(window.deflate(8), const Radius.circular(11)),
+      brush..color = const Color(0xFFBEE5FA),
+    );
     canvas.drawCircle(
-        const Offset(206, 57), 15, brush..color = const Color(0xFFFFDB79));
+      const Offset(206, 57),
+      15,
+      brush..color = const Color(0xFFFFDB79),
+    );
     brush
       ..color = const Color(0xFFFAF2E8)
       ..strokeWidth = 5;
