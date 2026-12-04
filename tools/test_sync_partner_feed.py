@@ -1,11 +1,11 @@
 import io
 import json
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
-from sync_partner_feed import download_catalog, main, parse_catalog
+from sync_partner_feed import apply_catalog_hosts, download_catalog, main, parse_catalog, pilot_summary
 
 NOW = datetime(2026, 11, 27, 10, tzinfo=timezone.utc)
 OFFER = ('<offer id="1001" available="true"><name>Іграшка</name>'
@@ -40,6 +40,48 @@ class PartnerFeedTest(unittest.TestCase):
             _, images = download_catalog({'url': 'https://shop.example/catalog',
                 'offer_host': 'shop.example', 'image_hosts': ['images.example']})
         self.assertEqual([row['image'] for row in images], ['https://images.example/toy.jpg', None])
+
+    def test_pilot_requires_exact_article_availability_and_approved_photo(self):
+        row = OFFER.replace('1001', '571093').replace('Maker', 'LEGO').replace('M-1', '60312')
+        row = row.replace('</offer>', '<picture>https://images.example/new.png</picture></offer>')
+        for document, code, photo_hosts, available, note in (
+            (row, '571093', ['images.example'], False, 'No exact'),
+            (row.replace('available="true"', 'available="false"'), '60312',
+             ['images.example'], False, 'not marked in stock'),
+            (row, '60312', ['other.example'], False, 'no photo'),
+            (row, '60312', ['images.example'], True, '125.99 UAH'),
+        ):
+            with self.subTest(code=code, photo_hosts=photo_hosts, note=note):
+                _, records = parse_catalog(catalog(document), NOW)
+                apply_catalog_hosts(records, 'shop.example', photo_hosts)
+                ok, message = pilot_summary(records, ' lego ', code)
+                self.assertIs(ok, available)
+                self.assertIn(note, message)
+
+    def test_pilot_is_read_only_and_does_not_print_private_urls(self):
+        feed = {'url': 'https://shop.example/feed?secret=hide-this',
+                'offer_host': 'shop.example'}
+        row = OFFER.replace('</offer>', '<picture>https://shop.example/image.png</picture></offer>')
+        for model, expected in [('M-1', 0), ('1001', 1)]:
+            output = io.StringIO()
+            with self.subTest(model=model), patch.dict(
+                'os.environ', {'TOYTOWN_PARTNER_FEEDS': json.dumps([feed])}, clear=True,
+            ), patch('sys.argv', ['tool', '--validate-only', '--match-brand', 'Maker',
+                                 '--match-model', model]), patch(
+                'sync_partner_feed.download_catalog', return_value=parse_catalog(catalog(row), NOW),
+            ), patch('sync_partner_feed.refresh') as refresh, redirect_stdout(output):
+                self.assertEqual(main(), expected)
+            refresh.assert_not_called()
+            self.assertNotIn('https://', output.getvalue())
+            self.assertNotIn('hide-this', output.getvalue())
+
+    def test_pilot_arguments_cannot_enable_live_import(self):
+        with patch('sys.argv', ['tool', '--match-brand', 'LEGO', '--match-model', '60312']), \
+             patch('sync_partner_feed.refresh') as refresh, redirect_stderr(io.StringIO()), \
+             self.assertRaises(SystemExit) as exit_status:
+            main()
+        self.assertEqual(exit_status.exception.code, 2)
+        refresh.assert_not_called()
 
     def test_rejects_stale_data_and_duplicate_offers(self):
         for document in (catalog(date='2026-11-25 10:00'), catalog(OFFER + OFFER)):
