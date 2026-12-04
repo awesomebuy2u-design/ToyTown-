@@ -25,7 +25,8 @@ class ToyTownWorld extends StatefulWidget {
   final SupabaseClient? client;
   final VoidCallback openListings;
   final VoidCallback openParent;
-  final VoidCallback? openShops, openExchanges, openPartnerStores, openDecorPacks;
+  final VoidCallback? openShops, openExchanges, openPartnerStores;
+  final ValueChanged<Widget>? openDecorPacks;
   final VoidCallback? openMyListings, openChats, openWorkshop;
   final Future<void> Function()? openToyIdea, openReview, openParentForShelf;
   final Future<void> Function(Listing)? openOwnListing;
@@ -941,7 +942,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
             if (widget.openDecorPacks != null)
               TownHomeLink(key: const ValueKey('world-decor-packs'), title: 'Набори декору',
                 subtitle: 'Перегляд для дорослих', icon: Icons.palette_outlined,
-                tint: const Color(0xffead9f6), onTap: widget.openDecorPacks),
+                tint: const Color(0xffead9f6), onTap: () => widget.openDecorPacks!(questPet(quests.medalEquipped))),
             if (widget.openMyListings != null)
               TownHomeLink(key: const ValueKey('open-my-listings'), title: 'Мої оголошення',
                 icon: Icons.inventory_2_outlined, tint: const Color(0xffdfd5f7), onTap: widget.openMyListings),
