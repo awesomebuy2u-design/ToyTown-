@@ -78,7 +78,9 @@ class _ShopRoomEditorState extends State<ShopRoomEditor> {
         ),
       ]),
       const SizedBox(height: 8),
-      const Text('Написи лише для гри. Справжні оголошення публікує дорослий.'),
+      Text(widget.workshop
+        ? 'Підписи майстерні залишаються лише в грі.'
+        : 'Спершу збережи кімнату. Щоб підписи бачили відвідувачі, попроси дорослого опублікувати їх у торговій залі.'),
       for (var i = 0; i < _count; i++)
         Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

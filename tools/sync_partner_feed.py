@@ -42,7 +42,7 @@ def parse_catalog(content, now):
             continue
         source_id = (offer.get('id') or '').strip()
         brand = (offer.findtext('vendor') or '').strip()
-        model = (offer.findtext('vendorCode') or offer.findtext('model') or '').strip()
+        model = (offer.findtext('vendorCode') or '').strip()
         title = (offer.findtext('name') or offer.findtext('model') or '').strip()
         url = (offer.findtext('url') or '').strip()
         parsed = urlsplit(url)
@@ -56,7 +56,8 @@ def parse_catalog(content, now):
             raise ValueError('Invalid or duplicate UAH offer; previous catalog retained')
         ids.add(source_id)
         records.append(dict(source_id=source_id, title=title, url=url, brand=brand,
-                            model=model, price=int(amount), available=available == 'true'))
+                            model=model, price=int(amount), available=available == 'true',
+                            image=(offer.findtext('picture') or '').strip() or None))
     if not 1 <= len(records) <= 50000:
         raise ValueError('Expected 1–50,000 UAH offers')
     return observed.isoformat(), records
@@ -74,6 +75,19 @@ def download_catalog(feed):
     host = feed.get('offer_host')
     if host and any(urlsplit(offer['url']).hostname != host for offer in records):
         raise ValueError('An offer link uses an unexpected host')
+    # Photos are optional: only use hosts explicitly authorized for this feed.
+    image_hosts = set(feed.get('image_hosts') or ([host] if host else []))
+    for row in records:
+        image = row['image']
+        try:
+            parsed = urlsplit(image or '')
+            if (not image or len(image) > 1600 or parsed.scheme != 'https'
+                or parsed.hostname not in image_hosts or not parsed.path
+                or parsed.username is not None or parsed.password is not None
+                or parsed.port is not None):
+                row['image'] = None
+        except ValueError:
+            row['image'] = None
     return observed, records
 
 
@@ -89,7 +103,7 @@ def refresh(feed, api, key, observed, records):
     headers = {'Content-Type': 'application/json', 'apikey': key}
     if not key.startswith('sb_secret_'):
         headers['Authorization'] = 'Bearer ' + key
-    request = Request(api.rstrip('/') + '/rest/v1/rpc/replace_partner_feed', data=body, headers=headers)
+    request = Request(api.rstrip('/') + '/rest/v1/rpc/replace_partner_catalog', data=body, headers=headers)
     with build_opener(NoRedirects()).open(request, timeout=90) as response:
         return int(json.load(response))
 

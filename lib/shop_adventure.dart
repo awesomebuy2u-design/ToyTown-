@@ -83,7 +83,7 @@ class ShopAdventure extends StatefulWidget {
     required this.hero,
     required this.name,
     this.scope = 'guest',
-    this.loadInventory, this.signPhoto, this.onAddListing, this.onOpenListing,
+    this.loadInventory, this.signPhoto, this.onAddListing, this.onOpenListing, this.onPublishLabels,
   });
 
   final Widget hero;
@@ -93,6 +93,7 @@ class ShopAdventure extends StatefulWidget {
   final Future<String> Function(String)? signPhoto;
   final Future<void> Function(int shelf, String label)? onAddListing;
   final Future<void> Function(Listing)? onOpenListing;
+  final Future<void> Function(List<String>)? onPublishLabels;
 
   @override
   State<ShopAdventure> createState() => _ShopAdventureState();
@@ -530,6 +531,16 @@ class _ShopAdventureState extends State<ShopAdventure>
           icon: const Icon(Icons.handyman_rounded),
           label: const Text('Облаштувати кімнату'),
         ),
+        if (!_workshop && widget.onPublishLabels != null)
+          OutlinedButton.icon(
+            key: const ValueKey('room-request-label-publication'),
+            onPressed: !_ready || _busy || _carry != null ? null : () {
+              final labels = List<String>.unmodifiable(_hallLayout.labels);
+              _runListingFlow(() => widget.onPublishLabels!(labels));
+            },
+            icon: const Icon(Icons.family_restroom),
+            label: const Text('Попросити опублікувати підписи'),
+          ),
         if (_workshop) Wrap(spacing: 8, children: [
           for (final (mint, label) in const [(false, 'Персикові стіни'), (true, 'М’ятні стіни')])
             ChoiceChip(label: Text(label), selected: _mint == mint, onSelected: (_) {

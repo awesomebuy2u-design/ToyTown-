@@ -3,10 +3,11 @@ class PartnerOffer {
   const PartnerOffer({required this.id, required this.store,
     required this.title, required this.model, required this.brand,
     required this.priceKopiykas, required this.affiliateUrl,
-    required this.checkedAt, required this.inStock});
+    required this.checkedAt, required this.inStock, this.imageUrl});
   final String id, store, title, model, brand;
   final int priceKopiykas;
   final Uri affiliateUrl;
+  final Uri? imageUrl;
   final DateTime checkedAt;
   final bool inStock;
 }
