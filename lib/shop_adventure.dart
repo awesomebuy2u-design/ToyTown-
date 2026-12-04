@@ -124,7 +124,7 @@ class _ShopAdventureState extends State<ShopAdventure>
     _to = next;
     _arrive = arrive;
     _walk.duration = Duration(milliseconds: (260 + distance * 730).round());
-    setState(() => _walk.forward(from: 0));
+    setState(() { _walk.forward(from: 0); });
   }
 
   String get _hint {
