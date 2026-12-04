@@ -52,6 +52,10 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
   String petKind = 'dog', petName = 'Дружок', petOutfit = 'none';
   bool petHat = false, petBow = false;
   Map<String, PetLook> deviceLooks = {};
+  Map<String, Map<int, PetLook>> savedLooks = {};
+  static const savedLookSlots = 4;
+  static const petKinds = ['dog', 'cat', 'bunny'];
+  static String savedLooksKey(String? user) => 'toytown.wardrobe.saved.v1.${user ?? "guest"}';
 
   static String wardrobeKey(String? user) => 'toytown.wardrobe.v2.${user ?? "guest"}';
   PetLook get legacyLook => (
@@ -168,6 +172,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     setState(() {
       ready = false; saving = false; error = null; legacyProgress = null;
       deviceLooks = {};
+      savedLooks = {};
       stars = 0; careCount = 0; lastCareDay = null; decorated = false;
       familyId = null; cloudStored = false;
       dailyTasks = {}; guestTaskDay = null; shopTheme = 'mint'; shopFront = 'classic'; lastActivity = 'stroke'; reaction = 0;
@@ -195,7 +200,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
         final raw = await storage.getString(wardrobeKey(user));
         final decoded = raw == null ? null : jsonDecode(raw);
         if (decoded is Map) {
-          for (final kind in const ['dog', 'cat', 'bunny']) {
+          for (final kind in petKinds) {
             final saved = decodePetLook(decoded[kind]);
             if (saved != null) looks[kind] = saved;
           }
@@ -203,10 +208,30 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
       } catch (_) {
         // A broken local wardrobe does not prevent loading the family.
       }
+      final favorites = <String, Map<int, PetLook>>{};
+      try {
+        final raw = await storage.getString(savedLooksKey(user));
+        final decoded = raw == null ? null : jsonDecode(raw);
+        if (decoded is Map) {
+          for (final kind in petKinds) {
+            final slots = decoded[kind];
+            if (slots is! Map) continue;
+            final valid = <int, PetLook>{};
+            for (var i = 1; i <= savedLookSlots; i++) {
+              final saved = decodePetLook(slots['$i']);
+              if (saved != null) valid[i] = saved;
+            }
+            if (valid.isNotEmpty) favorites[kind] = valid;
+          }
+        }
+      } catch (_) {
+        // Saved slots can fail independently of the outfit currently worn.
+      }
       if (!current(ticket, user)) return;
       setState(() {
         applyProgress(data);
         deviceLooks = looks;
+        savedLooks = favorites;
         legacyProgress = local;
         ready = true;
       });
@@ -364,6 +389,112 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     } finally {
       if (current(ticket, user)) setState(() => saving = false);
     }
+  }
+
+  Future<void> changeSavedLook(int slot, {required bool delete}) async {
+    if (!canCustomizePet || slot < 1 || slot > savedLookSlots) return;
+    final ticket = generation;
+    final user = widget.client?.auth.currentUser?.id;
+    final kind = petKind;
+    final chosen = look;
+    final previous = savedLooks[kind]?[slot];
+    if (delete && previous == null || !delete && previous == chosen) return;
+    if (previous != null) {
+      final confirmed = await showDialog<bool>(context: context, builder: (dialog) =>
+        AlertDialog(
+          title: Text(delete ? 'Прибрати комплект $slot?' : 'Замінити комплект $slot?'),
+          content: Text(delete
+            ? 'Вбрання на улюбленцеві не зміниться.'
+            : 'На це місце збережеться вбрання, яке зараз носить улюбленець.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Скасувати')),
+            FilledButton(onPressed: () => Navigator.pop(dialog, true),
+              child: Text(delete ? 'Прибрати' : 'Замінити')),
+          ],
+        ));
+      if (confirmed != true || !current(ticket, user) || !canCustomizePet ||
+          petKind != kind || (!delete && look != chosen) ||
+          savedLooks[kind]?[slot] != previous) return;
+    }
+    final updated = Map<String, Map<int, PetLook>>.of(savedLooks);
+    final slots = Map<int, PetLook>.of(updated[kind] ?? const {});
+    if (delete) {
+      slots.remove(slot);
+    } else {
+      slots[slot] = chosen;
+    }
+    if (slots.isEmpty) {
+      updated.remove(kind);
+    } else {
+      updated[kind] = slots;
+    }
+    setState(() { saving = true; error = null; });
+    try {
+      final encoded = {for (final entry in updated.entries) entry.key: {
+        for (final outfit in entry.value.entries)
+          '${outfit.key}': [outfit.value.$1.name, outfit.value.$2.name, outfit.value.$3.name],
+      }};
+      await storage.setString(savedLooksKey(user), jsonEncode(encoded));
+      if (!current(ticket, user)) return;
+      setState(() => savedLooks = updated);
+    } catch (_) {
+      if (current(ticket, user)) setState(() {
+        error = 'Не вдалося зберегти комплект на пристрої. Спробуйте ще раз.';
+      });
+    } finally {
+      if (current(ticket, user)) setState(() => saving = false);
+    }
+  }
+
+  Widget savedLookCard(int slot, bool enabled) {
+    final saved = savedLooks[petKind]?[slot];
+    return Card(
+      elevation: 0,
+      color: const Color(0xfff1f7f5),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            if (saved != null)
+              SizedBox.square(dimension: 55, child: PetPortrait(
+                kind: petKind, outfit: saved.$1.name, headwear: saved.$2, neckwear: saved.$3,
+              ))
+            else
+              const SizedBox.square(dimension: 55, child: Icon(Icons.checkroom_outlined)),
+            const SizedBox(width: 8),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Комплект $slot', style: Theme.of(context).textTheme.titleSmall),
+              Text(saved == null ? 'Вільне місце' : [
+                saved.$1.label,
+                if (saved.$2 != PetHeadwear.none) saved.$2.label,
+                if (saved.$3 != PetNeckwear.none) saved.$3.label,
+              ].join(' · ')),
+            ])),
+          ]),
+          Wrap(spacing: 8, children: [
+            if (saved != null)
+              FilledButton.tonal(
+                key: ValueKey('saved-look-wear-$slot'),
+                onPressed: enabled && saved != look ? () => dressPet(saved) : null,
+                child: Text(saved == look ? 'Вже вдягнено' : 'Вдягнути'),
+              ),
+            TextButton(
+              key: ValueKey('saved-look-save-$slot'),
+              onPressed: enabled && saved != look
+                ? () => changeSavedLook(slot, delete: false) : null,
+              child: Text(saved == null ? 'Зберегти поточне' : 'Замінити'),
+            ),
+            if (saved != null)
+              IconButton(
+                key: ValueKey('saved-look-delete-$slot'),
+                tooltip: 'Прибрати комплект $slot',
+                onPressed: enabled ? () => changeSavedLook(slot, delete: true) : null,
+                icon: const Icon(Icons.delete_outline),
+              ),
+          ]),
+        ]),
+      ),
+    );
   }
 
   Future<void> showPetReaction(String action, int ticket, String? user) async {
@@ -587,6 +718,10 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
             onPressed: enabled ? () => dressPet(null) : null,
             child: const Text('Повернути попередній образ'),
           ),
+        const SizedBox(height: 12),
+        Text('Мої комплекти', style: titleStyle),
+        const Text('Збери образ вище й збережи його у вільне місце.'),
+        for (var slot = 1; slot <= savedLookSlots; slot++) savedLookCard(slot, enabled),
       ]),
     );
   }
