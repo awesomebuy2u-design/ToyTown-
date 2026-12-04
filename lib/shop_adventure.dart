@@ -41,8 +41,8 @@ class ShopAdventureEntrance extends StatelessWidget {
                   width: w * .16, height: h * .53, child: const _Prop(kind: 'door')),
                 Positioned(left: w * .24, top: h * .58,
                   width: w * .20, height: h * .29, child: const _Prop(kind: 'box')),
-                Positioned(left: w * .42, top: h * .18,
-                  width: w * .23, height: h * .73, child: IgnorePointer(child: hero)),
+                Positioned(left: w * .42, top: h * .37,
+                  width: w * .23, height: w * .23, child: IgnorePointer(child: hero)),
               ]);
             }),
           )),
