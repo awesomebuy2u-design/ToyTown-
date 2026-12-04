@@ -4,7 +4,7 @@ do $$
 declare
   u uuid; v uuid; f uuid; g uuid; sid uuid:=gen_random_uuid(); proof uuid:=gen_random_uuid();
   other uuid:=gen_random_uuid(); token text; challenge text; item uuid; b uuid; convo uuid:=gen_random_uuid();
-  a uuid; claims jsonb; store_id uuid; result integer;
+  a uuid; foreign_toy uuid; claims jsonb; store_id uuid; result integer;
   recovery_proof uuid:=gen_random_uuid(); recovery_claims jsonb;
 begin
   if current_setting('toytown.isolated_test_database',true) is distinct from 'on' then raise exception 'Isolated fixture required'; end if;
@@ -13,6 +13,8 @@ begin
   insert into auth.sessions(id,user_id) values(sid,u),(other,v);
   insert into public.listings(family_id,title,condition,deal_type,city,status,brand,model_code)
     values(f,'Family toy','used','sale','Полтава','approved','Toy','A1') returning id into item;
+  insert into public.listings(family_id,title,condition,deal_type,city,status)
+    values(g,'Other family toy','used','gift','Полтава','approved') returning id into foreign_toy;
   insert into public.family_conversations(id,family_a,family_b,listing_id) values(convo,least(f,g),greatest(f,g),item);
   insert into public.exchange_agreements(conversation_id,listing_id,proposer_family,receiver_family,created_by,note)
     values(convo,item,f,g,u,'Test agreement') returning id into a;
@@ -67,6 +69,10 @@ begin
     insert into public.family_shop_layouts(family_id, shelf_count, labels)
       values (f,1,'["Bypass"]') on conflict(family_id) do update set labels=excluded.labels;
     raise exception 'Direct label write bypassed adult approval';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.edit_listing_identity(item,'Toy','A2');
+    raise exception 'Child changed an approved model without PIN';
   exception when insufficient_privilege then null; end;
   begin
     perform public.approve_listing(b,true);
@@ -127,6 +133,16 @@ begin
   perform public.hide_own_exchange_agreement(a); perform public.hide_own_exchange_agreement(a);
   if (select count(*) from public.my_hidden_exchange_agreements())<>1 then raise exception 'Agreement hiding failed'; end if;
   if (select count(*) from public.partner_offers(item))<>1 then raise exception 'Incorrect partner matching or expiry'; end if;
+  begin
+    perform public.edit_listing_identity(foreign_toy,'Toy','A1');
+    raise exception 'A guardian edited another family’s brand or model';
+  exception when insufficient_privilege then null; end;
+  perform public.edit_listing_identity(item,' Toy ',' A2 ');
+  if exists(select 1 from public.partner_offers_v2(item)) or not exists(
+    select 1 from public.listings where id=item and title='Family toy'
+      and status='approved' and brand='Toy' and model_code='A2')
+    then raise exception 'Correcting metadata changed publication or failed to refresh the model'; end if;
+  perform public.edit_listing_identity(item,'Toy','A1');
   if (select count(*) from public.partner_storefronts()) <> 1
     or (select count(*) from public.partner_offers_v2(item,'',0,store_id)) <> 1
     or (select image_url from public.partner_offers_v2(item,'',0,store_id)) is distinct from 'https://images.example/new-toy.png'

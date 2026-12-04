@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 
 import 'toytown_world.dart';
 import 'listing.dart';
+import 'listing_identity.dart';
 import 'listing_thumbnail.dart';
 import 'listing_photo_viewer.dart';
 import 'listing_photo_upload.dart';
@@ -632,6 +633,7 @@ class _ListingCardState extends State<ListingCard> {
         canContact: !widget.showStatus && !widget.readOnly,
         readOnly: widget.readOnly,
         onDelete: widget.onDelete,
+        onIdentityChanged: widget.onChanged,
         requestGuardianContact: widget.requestGuardianContact,
       ),
     ));
@@ -752,14 +754,14 @@ class _SavedListingsScreenState extends State<SavedListingsScreen> {
 
 class ListingDetails extends StatefulWidget {
   const ListingDetails({super.key, required this.item, required this.canContact, this.readOnly = false,
-    this.onDelete, this.requestGuardianContact, this.closeGuardian, this.signPhoto, this.showComparison = false});
+    this.onDelete, this.requestGuardianContact, this.closeGuardian, this.signPhoto, this.showComparison = false, this.onIdentityChanged});
 
   final ValueChanged<Listing>? requestGuardianContact;
   final VoidCallback? closeGuardian;
   final Future<String> Function(String)? signPhoto;
   final Listing item;
   final bool canContact, readOnly, showComparison;
-  final Future<void> Function()? onDelete;
+  final Future<void> Function()? onDelete, onIdentityChanged;
 
   @override
   State<ListingDetails> createState() => _ListingDetailsState();
@@ -768,6 +770,10 @@ class ListingDetails extends StatefulWidget {
 class _ListingDetailsState extends State<ListingDetails> {
   late Future<String>? photo = loadPhoto();
   bool ownsListing = false;
+  ToyIdentity? loadedIdentity;
+  ToyIdentity get identity => loadedIdentity ??
+    (brand: widget.item.brand, model: widget.item.modelCode);
+  int comparisonRefresh = 0;
 
   @override
   void initState() { super.initState(); ownsListing = widget.onDelete != null; if (!ownsListing && !widget.readOnly) checkOwner(); }
@@ -776,14 +782,40 @@ class _ListingDetailsState extends State<ListingDetails> {
     try {
       final members = await apiFor(context).from('family_members').select('family_id').eq('user_id', db!.auth.currentUser!.id);
       if (members.isEmpty) return;
-      final row = await apiFor(context).from('listings').select('id').eq('id', widget.item.id).inFilter('family_id', members.map((member) => member['family_id']).toList()).isFilter('deleted_at', null).maybeSingle();
-      if (mounted) setState(() => ownsListing = row != null);
+      final row = await apiFor(context).from('listings').select('id,brand,model_code').eq('id', widget.item.id).inFilter('family_id', members.map((member) => member['family_id']).toList()).isFilter('deleted_at', null).maybeSingle();
+      if (mounted && row != null) setState(() {
+        ownsListing = true;
+        loadedIdentity = (brand: row['brand'] as String? ?? '', model: row['model_code'] as String? ?? '');
+      });
     } catch (_) { /* Ownership is never inferred after a failed request. */ }
   }
   Future<void> removeListing() async {
     if (widget.onDelete != null) { await widget.onDelete!(); }
     else { await apiFor(context).rpc('delete_own_listing', params: {'target_listing': widget.item.id}); }
     if (mounted) Navigator.of(context).pop(true);
+  }
+
+  Future<void> editIdentity() async {
+    final guardian = GuardianScope.of(context);
+    if (guardian == null || !ownsListing || widget.readOnly) return;
+    final result = await Navigator.of(context).push<ToyIdentity>(MaterialPageRoute(
+      builder: (editorContext) => ToyIdentityEditor(
+        title: widget.item.title,
+        initial: identity,
+        save: (value) async {
+          final activeGuardian = GuardianScope.of(editorContext);
+          if (activeGuardian == null) throw StateError('Adult access expired');
+          await activeGuardian.client.rpc('edit_listing_identity', params: {
+            'target_listing': widget.item.id,
+            'toy_brand': value.brand,
+            'manufacturer_article': value.model,
+          });
+        },
+      ),
+    ));
+    if (!mounted || result == null) return;
+    setState(() { loadedIdentity = result; comparisonRefresh++; });
+    await widget.onIdentityChanged?.call();
   }
 
   Future<String>? loadPhoto() {
@@ -861,6 +893,20 @@ class _ListingDetailsState extends State<ListingDetails> {
             const SizedBox(height: 8),
             if (item.status == 'pending' && !widget.canContact) const StatusChip(status: 'pending'),
             Text(item.description, style: text.bodyMedium?.copyWith(height: 1.25)),
+            if (ownsListing && !widget.readOnly && GuardianScope.of(context) != null)
+              ListTile(
+                key: const ValueKey('edit-own-listing-identity'),
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.sell_outlined),
+                title: const Text('Бренд і артикул'),
+                subtitle: Text(
+                  identity.brand.isEmpty && identity.model.isEmpty
+                    ? 'Додати для порівняння з новою іграшкою'
+                    : [identity.brand, identity.model].where((value) => value.isNotEmpty).join(' · '),
+                ),
+                trailing: const Icon(Icons.edit_outlined),
+                onTap: editIdentity,
+              ),
             if (widget.requestGuardianContact != null && item.dealType == 'exchange')
               FilledButton.icon(
                 onPressed: () => widget.requestGuardianContact!(item),
@@ -873,10 +919,12 @@ class _ListingDetailsState extends State<ListingDetails> {
                 icon: const Icon(Icons.chat_bubble_outline),
                 label: Text(item.dealType == 'exchange' ? 'Обговорити обмін' : 'Написати родині'),
               ),
-            if (widget.showComparison && item.condition == 'used' && db != null) ...[
+            if ((widget.showComparison || (ownsListing && item.status == 'approved'))
+                && item.condition == 'used' && db != null) ...[
               const SizedBox(height: 16),
               if (GuardianScope.of(context) != null)
-                ListingPartnerOffers(client: apiFor(context), listingId: item.id, showEmpty: true)
+                ListingPartnerOffers(key: ValueKey(comparisonRefresh),
+                  client: apiFor(context), listingId: item.id, showEmpty: true)
               else
                 Card(child: ListTile(
                   key: const ValueKey('listing-request-new-price'),
@@ -1159,10 +1207,13 @@ class _AddListingScreenState extends State<AddListingScreen> {
     const SizedBox(height: 12), DropdownButtonFormField<String>(initialValue: deal, decoration: const InputDecoration(labelText: 'Формат'), items: const [DropdownMenuItem(value:'gift', child:Text('Дарування')), DropdownMenuItem(value:'exchange', child:Text('Обмін')), DropdownMenuItem(value:'sale', child:Text('Продаж'))], onChanged:editing ? (v)=>setState(()=>deal=v!) : null),
     if (deal == 'sale') TextField(controller: price, enabled: editing, keyboardType: TextInputType.number, maxLength: 10,
       decoration: const InputDecoration(labelText: 'Ціна, грн')),
-    ExpansionTile(title: const Text('Марка та модель (за бажанням)'), children: [
-      TextField(controller: brand, enabled: editing, maxLength: 80, decoration: const InputDecoration(labelText: 'Марка')),
-      TextField(controller: model, enabled: editing, maxLength: 80, decoration: const InputDecoration(labelText: 'Модель або артикул')),
-    ]),
+    ExpansionTile(
+      key: const ValueKey('listing-identity-section'),
+      title: const Text('Бренд і артикул'),
+      subtitle: const Text('Необов’язково · для порівняння цін'),
+      childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      children: [ToyIdentityFields(title: title, brand: brand, model: model, enabled: editing)],
+    ),
     const SizedBox(height: 12), OutlinedButton.icon(onPressed: editing ? () => pickPhoto(ImageSource.gallery) : null, icon: const Icon(Icons.photo), label: Text(photo == null ? 'Додати фото' : 'Фото вибрано')),
     const SizedBox(height: 8), FilledButton(onPressed: busy || loadingCity || dictating != null ? null : save, child: Text(busy ? 'Збереження…' : submission == null ? 'Показати батькам' : 'Повторити надсилання')),
     const SizedBox(height: 12), const Text('Оголошення не публікується автоматично. Воно очікує перевірки дорослим.', style: TextStyle(color: Colors.black54)),
