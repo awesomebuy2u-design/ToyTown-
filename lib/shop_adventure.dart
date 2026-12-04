@@ -388,7 +388,7 @@ class _PropPainter extends CustomPainter {
 
     void plank(Rect rect, Color a, Color b, [double radius = 4]) {
       c.drawRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)),
-        p..shader = LinearGradient(begin: Alignment.topLeft,
+        p..color = Colors.white..shader = LinearGradient(begin: Alignment.topLeft,
           end: Alignment.bottomRight, colors: [a, b]).createShader(rect));
       p.shader = null;
     }
