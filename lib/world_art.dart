@@ -105,7 +105,7 @@ class _PetSceneState extends State<PetScene> with TickerProviderStateMixin {
   }
 
   Widget _buildScene(BuildContext context) => Semantics(
-    label: '${widget.name}, ${widget.kind == 'cat' ? 'котик' : widget.kind == 'bunny' ? 'зайчик' : 'песик'}. Натисніть, щоб погладити.',
+    label: '${widget.name}, ${switch (widget.kind) { 'cat' => 'котик', 'bunny' => 'зайчик', 'capybara' => 'капібара', _ => 'песик' }}. Натисніть, щоб погладити.',
     button: true,
     child: GestureDetector(onTap: () => _react('stroke'),
       child: Container(height: widget.showTricks ? 272 : 320, clipBehavior: Clip.antiAlias,
@@ -115,7 +115,7 @@ class _PetSceneState extends State<PetScene> with TickerProviderStateMixin {
         child: AnimatedBuilder(
           animation: Listenable.merge([idle, delight]),
           child: PetPortrait(kind: widget.kind, hat: widget.hat, bow: widget.bow, outfit: widget.outfit, medal: widget.medal,
-            headwear: widget.headwear, neckwear: widget.neckwear),
+            headwear: widget.headwear, neckwear: widget.neckwear, grounded: false),
           builder: (context, portrait) {
           final reduced = MediaQuery.disableAnimationsOf(context);
           final breathe = reduced ? 0.0 : math.sin(idle.value * math.pi);
@@ -142,6 +142,15 @@ class _PetSceneState extends State<PetScene> with TickerProviderStateMixin {
             'care' => (0.0, pulse * -9, -.08 * pulse, .018 * pulse, Icons.pets_rounded),
             _ => (0.0, pulse * -5, .09 * pulse, .02 * pulse, Icons.favorite_rounded),
           };
+          final fit = _PetFit.of(widget.kind);
+          final petSize = math.min(widget.showTricks ? 230.0 : 290.0,
+            math.max(0.0, MediaQuery.sizeOf(context).width - 56));
+          final groundSize = petSize * (widget.grown ? 1.0 : .94);
+          final sceneHeight = widget.showTricks ? 272.0 : 320.0;
+          final shadowCenter = sceneHeight / 2 + 4
+            + groundSize * (fit.paws.dy / 300 - .5);
+          final shadowHeight = groundSize * .10;
+          final floorTint = Color.lerp(widget.room.floor, const Color(0xff382a3a), .72)!;
           return Stack(alignment: Alignment.center, children: [
             Positioned(bottom: 0, left: 0, right: 0, height: 70,
               child: DecoratedBox(decoration: BoxDecoration(
@@ -169,9 +178,16 @@ class _PetSceneState extends State<PetScene> with TickerProviderStateMixin {
                 Positioned(top: y, right: x,
                   child: Icon(Icons.star_rounded, size: size, color: const Color(0xffffe3a7))),
             ],
-            Positioned(bottom: 14, child: Container(width: 170 + y * .55, height: 24,
-              decoration: BoxDecoration(color: const Color(0xFF597F6C).withValues(alpha: .12),
-                borderRadius: BorderRadius.circular(100)))),
+            Positioned(top: shadowCenter - shadowHeight / 2,
+              width: groundSize * fit.shadowWidth / 300, height: shadowHeight,
+              child: Transform.translate(
+                offset: Offset(x * .72, 0),
+                child: PetFloorContact(
+                  key: const ValueKey('pet-floor-contact'),
+                  airborne: math.max(0, -y / 36), tint: floorTint,
+                ),
+              ),
+            ),
             Transform.translate(
               key: const ValueKey('pet-motion'),
               offset: Offset(x, 4 - breathe * 4 + y),
@@ -181,8 +197,7 @@ class _PetSceneState extends State<PetScene> with TickerProviderStateMixin {
                   scaleX: profile * ((widget.grown ? 1.0 : .94) + breathe * .008 + stretch),
                   scaleY: (widget.grown ? 1.0 : .94) + breathe * .008 + stretch,
                   child: SizedBox.square(
-                    dimension: math.min(widget.showTricks ? 230.0 : 290.0,
-                      math.max(0.0, MediaQuery.sizeOf(context).width - 56)),
+                    dimension: petSize,
                     child: portrait,
                   ),
                 ),
@@ -227,36 +242,143 @@ class _PetSceneState extends State<PetScene> with TickerProviderStateMixin {
     ),
   );
 }
+/// Landmarks follow the alpha sprite in its original 300 × 300 coordinate
+/// space. A new pet needs its own neck, shoulder width, sleeve depth and paws;
+/// scaling the same T-shirt outline does not put its seams on those landmarks.
+class _PetFit {
+  const _PetFit({
+    required this.neck,
+    required this.width,
+    required this.depth,
+    required this.left,
+    required this.right,
+    required this.slant,
+    required this.accessoryScale,
+    required this.hat,
+    required this.hatScale,
+    required this.paws,
+    required this.shadowWidth,
+  });
+
+  final Offset neck, hat, paws;
+  final double width, depth, left, right, slant, accessoryScale, hatScale,
+      shadowWidth;
+
+  static const _dog = _PetFit(
+    neck: Offset(150, 119), width: 114, depth: 91, left: .98, right: 1.02,
+    slant: 3, accessoryScale: .91, hat: Offset(150, 37), hatScale: 1,
+    paws: Offset(150, 280), shadowWidth: 166,
+  );
+  static const _cat = _PetFit(
+    neck: Offset(153, 137), width: 104, depth: 88, left: .94, right: 1.02,
+    slant: -2, accessoryScale: .87, hat: Offset(153, 46), hatScale: .83,
+    paws: Offset(151, 284), shadowWidth: 162,
+  );
+  static const _bunny = _PetFit(
+    neck: Offset(150, 181), width: 104, depth: 57, left: 1.02, right: .96,
+    slant: 2, accessoryScale: .76, hat: Offset(151, 107), hatScale: .76,
+    paws: Offset(150, 285), shadowWidth: 168,
+  );
+  static const _capybara = _PetFit(
+    neck: Offset(145, 129), width: 163, depth: 109, left: .89, right: 1.03,
+    slant: 6, accessoryScale: 1.04, hat: Offset(146, 30), hatScale: 1.12,
+    paws: Offset(146, 287), shadowWidth: 212,
+  );
+
+  static _PetFit of(String kind) => switch (kind) {
+    'cat' => _cat,
+    'bunny' => _bunny,
+    'capybara' => _capybara,
+    _ => _dog,
+  };
+}
+
+/// Soft ambient shadow plus two smaller paw-contact shadows, drawn on the
+/// ground plane. A scene can keep this below the pet when it jumps.
+class PetFloorContact extends StatelessWidget {
+  const PetFloorContact({
+    super.key,
+    this.airborne = 0,
+    this.tint = const Color(0xff403039),
+  });
+  final double airborne;
+  final Color tint;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: CustomPaint(painter: _PetFloorPainter(
+      lift: airborne.clamp(0.0, 1.0).toDouble(), tint: tint,
+    )),
+  );
+}
+
+class _PetFloorPainter extends CustomPainter {
+  const _PetFloorPainter({required this.lift, required this.tint});
+  final double lift;
+  final Color tint;
+
+  @override
+  void paint(Canvas c, Size size) {
+    if (size.isEmpty) return;
+    final fade = 1 - lift * .65;
+    void softOval(Offset center, double width, double height, double opacity) {
+      c.save();
+      c.translate(center.dx, center.dy);
+      c.scale(width / 2, height / 2);
+      c.drawCircle(Offset.zero, 1, Paint()..shader = RadialGradient(
+        colors: [tint.withValues(alpha: opacity * fade),
+          tint.withValues(alpha: opacity * fade * .33),
+          tint.withValues(alpha: 0)],
+        stops: const [0, .60, 1],
+        radius: .5,
+      ).createShader(const Rect.fromLTRB(-1, -1, 1, 1)));
+      c.restore();
+    }
+
+    softOval(Offset(size.width * .54, size.height * .57),
+      size.width * (.97 + lift * .03), size.height * (.90 + lift * .10), .40);
+    for (final x in [.36, .64]) {
+      softOval(Offset(size.width * x, size.height * .48),
+        size.width * .29, size.height * .66, .35 * (1 - lift));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PetFloorPainter old) =>
+      old.lift != lift || old.tint != tint;
+}
+
 class PetPortrait extends StatelessWidget {
   const PetPortrait({super.key, this.kind = 'bunny', this.hat = false,
     this.bow = false, this.outfit = 'none', this.medal = false,
-    this.headwear = PetHeadwear.none, this.neckwear = PetNeckwear.none});
+    this.headwear = PetHeadwear.none, this.neckwear = PetNeckwear.none,
+    this.grounded = true});
   final String kind, outfit;
-  final bool hat, bow, medal;
+  final bool hat, bow, medal, grounded;
   final PetHeadwear headwear;
   final PetNeckwear neckwear;
 
   @override
-  Widget build(BuildContext context) => AspectRatio(
-    aspectRatio: 1,
-    child: Stack(fit: StackFit.expand, children: [
-      const Positioned.fill(child: FractionallySizedBox(
-        alignment: Alignment(0, .82), widthFactor: .62, heightFactor: .11,
-        child: DecoratedBox(decoration: BoxDecoration(
-          shape: BoxShape.rectangle,
-          borderRadius: BorderRadius.all(Radius.elliptical(64, 16)),
-          gradient: RadialGradient(
-            colors: [Color(0x521d2538), Color(0x001d2538)],
+  Widget build(BuildContext context) {
+    final fit = _PetFit.of(kind);
+    return AspectRatio(
+      aspectRatio: 1,
+      child: Stack(fit: StackFit.expand, children: [
+        if (grounded)
+          FractionallySizedBox(
+            alignment: Alignment((fit.paws.dx / 300 - .5) * 4,
+              (fit.paws.dy / 300 - .5) * (2 / .9)),
+            widthFactor: fit.shadowWidth / 300, heightFactor: .10,
+            child: const PetFloorContact(),
           ),
-        )),
-      )),
-      Image.asset('assets/pets/$kind.webp', fit: BoxFit.contain,
-        filterQuality: FilterQuality.medium, excludeFromSemantics: true),
-      CustomPaint(painter: _PetClothes(kind: kind, outfit: outfit, medal: medal,
-        headwear: hat && headwear == PetHeadwear.none ? PetHeadwear.bucket : headwear,
-        neckwear: bow && neckwear == PetNeckwear.none ? PetNeckwear.bow : neckwear)),
-    ]),
-  );
+        Image.asset('assets/pets/$kind.webp', fit: BoxFit.contain,
+          filterQuality: FilterQuality.medium, excludeFromSemantics: true),
+        CustomPaint(painter: _PetClothes(kind: kind, outfit: outfit, medal: medal,
+          headwear: hat && headwear == PetHeadwear.none ? PetHeadwear.bucket : headwear,
+          neckwear: bow && neckwear == PetNeckwear.none ? PetNeckwear.bow : neckwear)),
+      ]),
+    );
+  }
 }
 
 class _PetClothes extends CustomPainter {
@@ -269,131 +391,253 @@ class _PetClothes extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 300, size.height / 300);
-    final (neck, shirtSize, bowScale, hatBrim, hatScale) = switch (kind) {
-      'cat' => (const Offset(155, 137), const Size(93, 76), .88,
-        const Offset(153, 47), .83),
-      'bunny' => (const Offset(150, 187), const Size(82, 57), .78,
-        const Offset(151, 107), .76),
-      _ => (const Offset(151, 124), const Size(105, 96), 1.0,
-        const Offset(150, 37), 1.0),
-    };
+    final fit = _PetFit.of(kind);
+    final neck = fit.neck;
+    final scale = fit.accessoryScale;
     final garment = PetGarment.values.asNameMap()[outfit] ?? PetGarment.none;
-    if (garment != PetGarment.none) drawShirt(canvas, neck, shirtSize, garment);
+    if (garment != PetGarment.none) drawShirt(canvas, fit, garment);
     if (neckwear == PetNeckwear.bow) {
-      drawBow(canvas, neck.translate(0, 9), bowScale);
+      drawBow(canvas, neck.translate(0, 13), scale);
     } else if (neckwear != PetNeckwear.none) {
-      drawNeckwear(canvas, neck.translate(0, 5), bowScale);
+      drawNeckwear(canvas, neck.translate(0, 6), scale);
     }
     if (headwear == PetHeadwear.bucket) {
-      drawHat(canvas, hatBrim, hatScale);
+      drawHat(canvas, fit.hat, fit.hatScale);
     } else if (headwear != PetHeadwear.none) {
-      drawHeadwear(canvas, hatBrim, hatScale);
+      drawHeadwear(canvas, fit.hat, fit.hatScale);
     }
-    if (medal) drawMedal(canvas, neck.translate(0, 33), bowScale);
+    if (medal) drawMedal(canvas, neck.translate(0, math.min(fit.depth * .38, 31)), scale);
   }
 
-  void drawShirt(Canvas canvas, Offset neck, Size size, PetGarment garment) {
-    canvas.save();
-    canvas.translate(neck.dx, neck.dy);
-    canvas.scale(size.width / 100, size.height / 92);
+  void drawShirt(Canvas c, _PetFit fit, PetGarment garment) {
+    c.save();
+    c.translate(fit.neck.dx, fit.neck.dy);
+    c.scale(fit.width / 100, fit.depth / 90);
     final color = garment.color;
-    final edge = Color.lerp(color, const Color(0xff624d63), .28)!;
-    final shirt = Path()
-      ..moveTo(-23, 0)
-      ..quadraticBezierTo(0, 25, 23, 0)
-      ..quadraticBezierTo(42, 7, 49, 33)
-      ..lineTo(35, 44)
-      ..lineTo(29, 29)
-      ..quadraticBezierTo(31, 58, 36, 84)
-      ..quadraticBezierTo(0, 97, -36, 84)
-      ..quadraticBezierTo(-31, 58, -29, 29)
-      ..lineTo(-35, 44)
-      ..lineTo(-49, 33)
-      ..quadraticBezierTo(-42, 7, -23, 0)
-      ..close();
-    canvas.drawShadow(shirt, Colors.black45, 2, false);
-    canvas.drawPath(shirt, Paint()..shader = LinearGradient(
-      begin: const Alignment(-.9, -.56), end: Alignment.bottomRight,
-      colors: [edge, Color.lerp(color, Colors.white, .27)!, color, edge],
-      stops: const [0, .28, .65, 1],
-    ).createShader(shirt.getBounds()));
-    final piping = Paint()..color = edge..style = PaintingStyle.stroke..strokeWidth = 1.4;
-    final topstitch = Paint()..color = const Color(0x99fff2db)
-      ..style = PaintingStyle.stroke..strokeWidth = 1;
-    canvas.save();
-    canvas.clipPath(shirt);
     final glossy = garment == PetGarment.raincoat;
-    final fiber = Paint()..color = Color.lerp(edge, Colors.transparent,
-      glossy ? .92 : .78)!..strokeWidth = 1;
-    for (var y = 5.0; y < 90; y += 4) {
-      final bend = Path()..moveTo(-46, y)..quadraticBezierTo(-16, y + 3, 5, y - 2)
-        ..quadraticBezierTo(26, y - 3, 46, y + 2);
-      canvas.drawPath(bend, fiber..style = PaintingStyle.stroke);
+    final knit = garment == PetGarment.knit;
+    final denim = garment == PetGarment.denim;
+    final vest = garment == PetGarment.explorer || garment == PetGarment.formal;
+    final hem = glossy ? 89.0 : knit ? 86.0 : vest ? 82.0 : 83.0;
+    final shadow = Color.lerp(color, const Color(0xff382b45), .52)!;
+    final shade = Color.lerp(color, shadow, .58)!;
+    final sheen = Color.lerp(color, const Color(0xfffff1d5), glossy ? .50 : .31)!;
+    final seam = Paint()
+      ..color = shadow.withValues(alpha: .74)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.45
+      ..strokeCap = StrokeCap.round;
+    final stitch = Paint()
+      ..color = const Color(0x84fff6dc)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..strokeCap = StrokeCap.round;
+
+    // The near sleeve of a turned pet is broader and lower. Offset all
+    // seams and surface details by the same projection, not just the hem.
+    Offset p(double x, double y) => Offset(
+      x * (x < 0 ? fit.left : fit.right),
+      y + x / 50 * fit.slant,
+    );
+    Path surface(void Function(
+      void Function(double, double),
+      void Function(double, double, double, double),
+      void Function(double, double, double, double, double, double),
+      void Function(double, double),
+    ) commands, {bool close = true}) {
+      final path = Path();
+      commands(
+        (x, y) { final a = p(x, y); path.moveTo(a.dx, a.dy); },
+        (x, y, u, v) {
+          final a = p(x, y), b = p(u, v);
+          path.quadraticBezierTo(a.dx, a.dy, b.dx, b.dy);
+        },
+        (x, y, u, v, w, z) {
+          final a = p(x, y), b = p(u, v), d = p(w, z);
+          path.cubicTo(a.dx, a.dy, b.dx, b.dy, d.dx, d.dy);
+        },
+        (x, y) { final a = p(x, y); path.lineTo(a.dx, a.dy); },
+      );
+      return close ? (path..close()) : path;
     }
-    if (garment == PetGarment.knit) {
-      for (var x = -34.0; x <= 36; x += 7) {
-        for (var y = 18.0; y <= 83; y += 7) {
-          canvas.drawPath(Path()..moveTo(x - 2, y - 3)
-            ..quadraticBezierTo(x, y + 4, x + 2, y - 3), topstitch);
+    void fill(Path shape, Gradient gradient) =>
+      c.drawPath(shape, Paint()..shader = gradient.createShader(shape.getBounds()));
+    void arc(double x, double y, double u, double v, double w, double z, Paint paint) {
+      c.drawPath(surface((move, q, curve, line) { move(x, y); q(u, v, w, z); },
+        close: false), paint);
+    }
+
+    // The paw sprites remain visible under the sleeve openings. Fabric wraps
+    // down independently along the two forelegs instead of floating sideways.
+    if (!vest) {
+      final cuff = glossy ? 69.0 : knit ? 68.0 : 54.0;
+      for (final side in [-1.0, 1.0]) {
+        final near = side * fit.slant >= 0;
+        final lower = cuff + (near ? 2 : -2);
+        final sleeve = surface((move, q, curve, line) {
+          move(22 * side, 5);
+          curve(37 * side, 3, 46 * side, 13, 48 * side, 30);
+          curve(50 * side, 40, 48 * side, lower - 10, 44 * side, lower - 2);
+          q(35 * side, lower + 6, 26 * side, lower + 1);
+          q(23 * side, lower - 5, 23 * side, 31);
+          q(20 * side, 16, 22 * side, 5);
+        });
+        fill(sleeve, LinearGradient(
+          begin: Alignment(-.86 * side, -.33), end: Alignment(side, .53),
+          colors: [shadow, color, sheen, shade, shadow],
+          stops: const [0, .17, .43, .75, 1],
+        ));
+        arc(side * 28, lower - 1, side * 37, lower + 1, side * 44, lower - 5, seam);
+        arc(side * 29, lower - 5, side * 38, lower - 3, side * 45, lower - 9, stitch);
+      }
+    }
+
+    final legCut = vest ? 32.0 : 36.0;
+    final neckCurve = vest ? 31.0 : 25.0;
+    final torso = surface((move, q, curve, line) {
+      move(-24, 0);
+      q(-21, 16, -7, 19);
+      q(5, neckCurve, 23, 0);
+      curve(30, 2, 36, 10, 37, 19);
+      q(legCut - 5, 25, legCut - 8, 43);
+      curve(legCut - 8, 59, legCut - 2, 70, legCut - 1, hem - 9);
+      q(15, hem + 4, 2, hem);
+      q(-19, hem + 2, -legCut, hem - 9);
+      curve(-legCut - 1, 67, -legCut + 5, 56, -legCut + 7, 43);
+      q(-legCut + 7, 27, -37, 20);
+      curve(-35, 9, -31, 4, -24, 0);
+    });
+    fill(torso, LinearGradient(
+      begin: const Alignment(-.95, -.22), end: const Alignment(.99, .33),
+      colors: [shadow, shade, sheen, color, shade, shadow],
+      stops: const [0, .13, .36, .59, .85, 1],
+    ));
+
+    c.save();
+    c.clipPath(torso);
+    fill(torso, RadialGradient(
+      center: const Alignment(-.35, -.62), radius: 1.05,
+      colors: [const Color(0xfffff6d9).withValues(alpha: glossy ? .45 : .20),
+        const Color(0x00fff6d9)],
+    ));
+    fill(torso, LinearGradient(
+      begin: Alignment.topCenter, end: Alignment.bottomCenter,
+      colors: [shadow.withValues(alpha: .68), shadow.withValues(alpha: .05),
+        shadow.withValues(alpha: 0), shadow.withValues(alpha: .44)],
+      stops: const [0, .23, .69, 1],
+    ));
+    final fold = Paint()
+      ..style = PaintingStyle.stroke
+      ..color = shadow.withValues(alpha: glossy ? .27 : .19)
+      ..strokeWidth = 3.2
+      ..strokeCap = StrokeCap.round;
+    arc(-32, 48, -24, 54, -20, 69, fold);
+    arc(31, 52, 21, 59, 17, 62, fold..strokeWidth = 2.4);
+    arc(-25, 71, -19, 77, -9, 77, fold..strokeWidth = 1.8);
+
+    if (knit || denim || garment == PetGarment.explorer) {
+      final thread = Paint()
+        ..style = PaintingStyle.stroke..strokeWidth = .86
+        ..color = shade.withValues(alpha: knit ? .38 : .26);
+      for (var y = 21.0; y < hem; y += knit ? 5.0 : 3.0) {
+        arc(-35, y - 1, -1, y + 5, 36, y - 2, thread);
+      }
+      if (knit) {
+        final loop = Paint()..style = PaintingStyle.stroke..strokeWidth = .78
+          ..color = const Color(0x55fff6dc);
+        for (var x = -27.0; x < 31; x += 5.7) {
+          for (var y = 24.0; y < hem; y += 5) {
+            arc(x - 1.6, y - 2, x, y + 3, x + 1.6, y - 2, loop);
+          }
         }
       }
+    } else if (glossy) {
+      arc(-27, 29, -19, 46, -24, 54, Paint()
+        ..style = PaintingStyle.stroke..strokeWidth = 4
+        ..strokeCap = StrokeCap.round..color = const Color(0x56fff6dc));
     }
-    for (final side in [-1.0, 1.0]) {
-      canvas.drawPath(Path()..moveTo(side * 24, 7)
-        ..quadraticBezierTo(side * 33, 19, side * 30, 33), piping);
-      canvas.drawPath(Path()..moveTo(side * 33, 36)
-        ..lineTo(side * 45, 29), topstitch);
-      if (garment == PetGarment.denim || garment == PetGarment.explorer) {
-        final pocket = Path()..addPolygon([
-          Offset(side * 11, 42), Offset(side * 26, 42), Offset(side * 25, 58),
-          Offset(side * 18, 62), Offset(side * 11, 58),
-        ], true);
-        canvas.drawPath(pocket, Paint()..color = const Color(0x35412e37));
-        canvas.drawPath(pocket, topstitch);
-        canvas.drawLine(Offset(side * 11, 47), Offset(side * 26, 47), piping);
-      }
-    }
+
+    final inside = surface((move, q, curve, line) {
+      move(-28, 2);
+      q(-15, 31, 2, 24);
+      q(19, 22, 26, 0);
+      q(16, 18, 2, 18);
+      q(-12, 18, -28, 2);
+    });
+    fill(inside, LinearGradient(
+      begin: Alignment.topCenter, end: Alignment.bottomCenter,
+      colors: [shadow, shade, sheen, shade],
+      stops: const [0, .36, .76, 1],
+    ));
+    arc(-24, 4, -11, 31, 8, 22, seam..strokeWidth = 1.15);
+    arc(8, 22, 20, 16, 23, 5, seam);
+    arc(-legCut, hem - 13, 2, hem + 2, legCut, hem - 14, seam);
+    arc(-legCut, hem - 9, 1, hem + 3, legCut, hem - 10, stitch);
+
     if (garment == PetGarment.mint || garment == PetGarment.coral) {
-      _star(canvas, const Offset(0, 51), 9, const Color(0xffffe4a1));
-    } else if (garment != PetGarment.knit) {
-      canvas.drawPath(Path()..moveTo(-1, 17)..quadraticBezierTo(2, 49, 0, 90),
-        piping..strokeWidth = glossy ? 4 : 2.5);
+      _star(c, p(0, 51), 7.2, const Color(0xffffe9ac));
+    } else if (!knit) {
+      arc(0, 20, 3, 53, 1, hem, seam..strokeWidth = glossy ? 3.0 : 2.1);
       if (glossy) {
-        for (var y = 24.0; y < 83; y += 4) {
-          canvas.drawLine(Offset(-1.5, y), Offset(2, y), topstitch);
+        for (var y = 26.0; y < hem - 3; y += 4) {
+          c.drawLine(p(-1.5, y), p(2.0, y), stitch);
         }
-        canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(-4, 34, 8, 10),
-          const Radius.circular(3)), Paint()..color = const Color(0xff55445c));
+        c.drawRRect(RRect.fromRectAndRadius(
+          Rect.fromCenter(center: p(1, 38), width: 7, height: 10),
+          const Radius.circular(3)), Paint()..color = shadow);
       } else {
-        for (var y = 31.0; y < 81; y += 13) {
-          canvas.drawCircle(Offset(3, y), 3.4, Paint()..color = edge);
-          canvas.drawCircle(Offset(2.4, y - .7), 1.9,
-            Paint()..color = const Color(0xfff1d3a1));
+        for (var y = 39.0; y < hem - 2; y += 12) {
+          c.drawCircle(p(2.7, y), 2.9, Paint()..color = shadow);
+          c.drawCircle(p(2.2, y - .5), 1.6, Paint()..color = const Color(0xffe4c59f));
         }
+      }
+    }
+    if (denim || garment == PetGarment.explorer) {
+      for (final side in [-1.0, 1.0]) {
+        final pocket = surface((move, q, curve, line) {
+          move(side * 11, 40);
+          q(side * 18, 41, side * 26, 38);
+          line(side * 25, 55);
+          q(side * 17, 61, side * 11, 55);
+        });
+        fill(pocket, LinearGradient(
+          begin: Alignment.topLeft, end: Alignment.bottomRight,
+          colors: [color, shade],
+        ));
+        c.drawPath(pocket, stitch);
+        arc(side * 12, 45, side * 18, 46, side * 24, 42, seam..strokeWidth = 1);
       }
     }
     if (garment == PetGarment.formal) {
       for (final side in [-1.0, 1.0]) {
-        final lapel = Path()..addPolygon([
-          Offset(side * 23, 0), Offset(side * 29, 18), Offset(side * 19, 23),
-          Offset(side * 23, 30), Offset(0, 46),
-        ], true);
-        canvas.drawPath(lapel, Paint()..color = const Color(0xff482d48));
-        canvas.drawPath(lapel, Paint()..color = const Color(0x55f1c1d7)
-          ..style = PaintingStyle.stroke..strokeWidth = 1);
+        final lapel = surface((move, q, curve, line) {
+          move(side * 24, 0);
+          q(side * 31, 7, side * 26, 17);
+          line(side * 16, 21);
+          line(side * 23, 26);
+          q(side * 10, 37, 0, 46);
+          q(side * 9, 31, side * 12, 19);
+        });
+        fill(lapel, LinearGradient(
+          begin: Alignment.topLeft, end: Alignment.bottomRight,
+          colors: [sheen, shadow],
+        ));
+        c.drawPath(lapel, stitch..color = const Color(0x5bf1c1d7));
       }
     }
-    final hem = Path()..moveTo(-33, 79)..quadraticBezierTo(0, 92, 33, 79);
-    canvas.drawPath(hem, topstitch);
-    canvas.restore();
-    canvas.drawPath(shirt, piping..strokeWidth = 1.2);
-    canvas.restore();
+    c.restore();
+    c.restore();
   }
 
   void drawHeadwear(Canvas c, Offset brim, double scale) {
     c.save();
     c.translate(brim.dx, brim.dy);
-    c.scale(scale);
+    final crownHeight = switch (headwear) {
+      PetHeadwear.beanie => 49.0,
+      PetHeadwear.beret => 35.0,
+      _ => 30.0,
+    };
+    c.scale(scale, math.min(scale, (brim.dy - 2) / crownHeight));
     final (light, body, shade) = switch (headwear) {
       PetHeadwear.cap => (const Color(0xffabc6d1), const Color(0xff4e7285), const Color(0xff2d4759)),
       PetHeadwear.beanie => (const Color(0xffe8cfe7), const Color(0xffaa79ac), const Color(0xff714871)),

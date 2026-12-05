@@ -123,7 +123,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(400, 820));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final key=GlobalKey();
-    for(final kind in ['dog','cat','bunny']) {
+    for(final kind in ['dog','cat','bunny','capybara']) {
       await tester.pumpWidget(MaterialApp(builder:(context,child)=>MediaQuery(
         data:MediaQuery.of(context).copyWith(disableAnimations:true),child:child!),
         home:RepaintBoundary(key:key,child:Scaffold(backgroundColor:const Color(0xFFFBF6EE),
@@ -148,9 +148,29 @@ void main() {
       });
     }
   });
+  testWidgets('the paw shadow stays on the floor and fades when the pet jumps',
+      (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(
+      body: PetScene(kind: 'capybara', name: 'Капі', grown: true,
+        hat: false, bow: false, outfit: 'raincoat', showTricks: true),
+    )));
+    const shadowKey = ValueKey('pet-floor-contact');
+    final shadow = find.byKey(shadowKey);
+    final before = tester.getCenter(shadow);
+    expect(tester.widget<PetFloorContact>(shadow).airborne, 0);
+    await tester.tap(find.byKey(const ValueKey('pet-trick-hop')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.getCenter(shadow), before);
+    expect(tester.widget<PetFloorContact>(shadow).airborne, greaterThan(.5));
+    final motion = tester.widget<Transform>(find.byKey(const ValueKey('pet-motion')));
+    expect(motion.transform.storage[13], lessThan(0));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('all five wardrobe sets render on each pet', (tester) async {
     final key = GlobalKey();
-    const pets = ['dog', 'cat', 'bunny'];
+    const pets = ['dog', 'cat', 'bunny', 'capybara'];
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(
       child: RepaintBoundary(key: key, child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -173,7 +193,7 @@ void main() {
       }
     });
     await tester.pumpAndSettle();
-    expect(find.byType(PetPortrait), findsNWidgets(15));
+    expect(find.byType(PetPortrait), findsNWidgets(pets.length * petLookPresets.length));
     expect(tester.takeException(), isNull);
     final boundary = context.findRenderObject()! as RenderRepaintBoundary;
     await tester.runAsync(() async {

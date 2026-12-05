@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'decor_room_art.dart';
 import 'dimensional_toy.dart';
+import 'world_art.dart';
 
 enum _Piece {
   pet('Улюбленець', Icons.pets, Color(0xFFFFDFC3), Offset(.5, .72)),
@@ -437,6 +438,34 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
           _Piece.chest => chestOpen ? 'Закрити скриню' : 'Відкрити скриню',
         };
 
+  double get roomPetSize => pieceSize * 1.27;
+
+  bool get _usesFloorContact {
+    final pet = widget.pet;
+    return pet is PetPortrait && !pet.grounded;
+  }
+
+  Widget _petAtFloor(Widget pet, {double lift = 0}) => SizedBox.square(
+    dimension: roomPetSize,
+    child: Stack(
+      clipBehavior: Clip.none,
+      fit: StackFit.expand,
+      children: [
+        if (_usesFloorContact)
+          Positioned(
+            left: roomPetSize * .18,
+            top: roomPetSize * .88,
+            width: roomPetSize * .64,
+            height: roomPetSize * .13,
+            child: IgnorePointer(
+              child: PetFloorContact(airborne: lift, tint: const Color(0xff514052)),
+            ),
+          ),
+        Transform.translate(offset: Offset(0, -12 * lift), child: pet),
+      ],
+    ),
+  );
+
   Widget roomItem(_Piece piece) {
     final focused = selected == piece;
     final tile = Semantics(
@@ -462,35 +491,38 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
       ),
     );
     if (playing) {
-      if (piece != _Piece.pet ||
-          petHops == 0 ||
-          MediaQuery.disableAnimationsOf(context))
-        return tile;
+      if (piece != _Piece.pet) return tile;
+      if (petHops == 0 || MediaQuery.disableAnimationsOf(context)) {
+        return _petAtFloor(tile);
+      }
       return TweenAnimationBuilder<double>(
         key: ValueKey(petHops),
         tween: Tween(begin: 0, end: 1),
         duration: const Duration(milliseconds: 420),
-        builder: (_, progress, child) => Transform.translate(
-          offset: Offset(0, -12 * math.sin(progress * math.pi)),
-          child: child,
-        ),
+        builder: (_, progress, child) =>
+            _petAtFloor(child!, lift: math.sin(progress * math.pi)),
         child: tile,
       );
     }
+    final extent = piece == _Piece.pet ? roomPetSize : pieceSize;
     return Draggable<_Piece>(
       data: piece,
       maxSimultaneousDrags: 1,
       dragAnchorStrategy: pointerDragAnchorStrategy,
       feedback: Transform.translate(
-        offset: const Offset(-pieceSize / 2, -pieceSize / 2),
+        offset: Offset(-extent / 2, -extent / 2),
         child: pieceView(piece, marked: true),
       ),
       childWhenDragging: Opacity(opacity: .3, child: pieceView(piece)),
-      child: tile,
+      child: piece == _Piece.pet ? _petAtFloor(tile) : tile,
     );
   }
 
-  Widget pieceView(_Piece piece, {bool marked = false}) => Container(
+  Widget pieceView(_Piece piece, {bool marked = false}) {
+    if (piece == _Piece.pet) {
+      return SizedBox.square(dimension: roomPetSize, child: widget.pet);
+    }
+    return Container(
     width: pieceSize,
     height: pieceSize,
     decoration: BoxDecoration(
@@ -509,10 +541,9 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
       ],
     ),
     alignment: Alignment.center,
-    child: piece == _Piece.pet
-        ? Padding(padding: const EdgeInsets.all(3), child: widget.pet)
-        : Icon(pieceIcon(piece), size: 31, color: const Color(0xFF44365C)),
-  );
+    child: Icon(pieceIcon(piece), size: 31, color: const Color(0xFF44365C)),
+    );
+  }
 
   void moveToy(_RoomToy item) {
     final goingToPet = toyNearPet != item;
@@ -690,8 +721,10 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
                       ),
                     for (final piece in _Piece.values)
                       Positioned(
-                        left: positions[piece]!.dx * size.width - pieceSize / 2,
-                        top: positions[piece]!.dy * size.height - pieceSize / 2,
+                        left: positions[piece]!.dx * size.width -
+                            (piece == _Piece.pet ? roomPetSize : pieceSize) / 2,
+                        top: positions[piece]!.dy * size.height -
+                            (piece == _Piece.pet ? roomPetSize : pieceSize) / 2,
                         child: roomItem(piece),
                       ),
                     for (final item in floorToys.keys) carpetToy(item, size),
@@ -747,13 +780,13 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
                     key: const ValueKey('tidy-pet'),
                     duration: walkDuration,
                     curve: Curves.easeInOutCubic,
-                    left: x(tidyPet, pieceSize),
-                    top: y(tidyPet, pieceSize),
+                    left: x(tidyPet, roomPetSize),
+                    top: y(tidyPet, roomPetSize),
                     child: IgnorePointer(
                       child: Stack(
                         clipBehavior: Clip.none,
                         children: [
-                          pieceView(_Piece.pet),
+                          _petAtFloor(pieceView(_Piece.pet)),
                           if (carried case final toy?)
                             Positioned(
                               bottom: -8,
