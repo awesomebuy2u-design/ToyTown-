@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'dimensional_toy.dart';
 import 'shop_room_layout.dart';
+import 'shop_journal.dart';
 import 'world_art.dart' show PetPortrait;
 
 const _toys = [
@@ -331,7 +332,68 @@ class _ShopAdventureState extends State<ShopAdventure>
   VoidCallback? _arrive;
   static final _pendingWrites = <String, Future<void>>{};
 
+  int get _stocked => _toys.asMap().keys
+    .where((i) => (_stock & (1 << i)) != 0).length;
   bool get _complete => _stock == 7;
+  bool get _allGuestsServed => _visits == _shopGuests.length;
+  int get _trainSteps => _trainShelf != null ? 4 : _trainReady ? 3 : _trainCare;
+  int get _goalCount => (_complete ? 1 : 0) + (_allGuestsServed ? 1 : 0) +
+    (_trainShelf != null ? 1 : 0);
+
+  void _enterWorkshop() {
+    if (!_complete || _workshop || _listingRoom) return;
+    _go(const Offset(.84, .79), () {
+      _pauseVisits();
+      _carryTrain = false;
+      _workshop = true;
+      _feet = const Offset(.32, .86);
+    });
+  }
+
+  void _leaveWorkshop({bool invite = false}) {
+    _go(const Offset(.23, .80), () {
+      _workshop = false;
+      _hosting = invite;
+      _feet = const Offset(.81, .82);
+    });
+  }
+
+  Future<void> _openJournal() async {
+    if (!_ready || _listingRoom || _busy) return;
+    final next = !_complete ? ShopGoal.shelves
+      : _carryTrain ? ShopGoal.train
+      : !_allGuestsServed ? ShopGoal.guests
+      : _trainShelf == null ? ShopGoal.train : null;
+    final target = await showModalBottomSheet<ShopGoal>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => ShopJournal(
+        stocked: _stocked,
+        greeted: _visits,
+        trainSteps: _trainSteps,
+        next: next,
+        action: switch (next) {
+          ShopGoal.shelves => 'До вітрини',
+          ShopGoal.guests => _welcoming ? 'До гостя' : 'Зустріти гостя',
+          ShopGoal.train => _carryTrain ? 'До полиці'
+            : _workshop ? 'До верстака' : 'До майстерні',
+          null => 'До крамнички',
+        },
+      ),
+    );
+    if (!mounted || _listingRoom || _busy) return;
+    if (target == ShopGoal.guests) {
+      if (_workshop) {
+        _leaveWorkshop(invite: true);
+      } else if (_canHost && !_hosting) {
+        setState(() => _hosting = true);
+      }
+    } else if (target == ShopGoal.train && !_carryTrain) {
+      _enterWorkshop();
+    }
+  }
   bool get _busy => _walk.isAnimating;
 
   @override
@@ -593,12 +655,7 @@ class _ShopAdventureState extends State<ShopAdventure>
           if (!_listingRoom) at(.76, .28, .22, .45, _object('door',
             _complete ? 'До майстерні' : 'Майстерня, ще зачинено',
             _Prop(kind: 'door', active: _complete),
-            !_complete ? null : () => _go(const Offset(.84, .79), () {
-              _pauseVisits();
-              _carryTrain = false;
-              _workshop = true;
-              _feet = const Offset(.32, .86);
-            }))),
+            !_complete ? null : _enterWorkshop)),
           if (!_open && !_listingRoom)
             at(.14, .59, .25, .19, _object('box', 'Розпакувати коробку з полицею',
               const _Prop(kind: 'box'), () => _go(const Offset(.29, .80), () {
@@ -628,10 +685,7 @@ class _ShopAdventureState extends State<ShopAdventure>
         ] else ...[
           at(.07, .29, .23, .45, _object('back-room', 'До торгової зали',
             const _Prop(kind: 'door', active: true),
-            () => _go(const Offset(.23, .80), () {
-              _workshop = false;
-              _feet = const Offset(.81, .82);
-            }))),
+            _leaveWorkshop)),
           for (var shelf = 0; shelf < _workshopLayout.count; shelf++)
             at(.32 + shelf * (.65 / _workshopLayout.count), .37,
               .60 / _workshopLayout.count, .35,
@@ -828,7 +882,23 @@ class _ShopAdventureState extends State<ShopAdventure>
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: const Color(0xfffff8ef),
-    appBar: AppBar(title: Text(_workshop ? 'Майстерня' : 'Відкрий свою крамничку')),
+    appBar: AppBar(
+      title: Text(_workshop ? 'Майстерня' : 'Відкрий свою крамничку',
+        maxLines: 1, overflow: TextOverflow.ellipsis),
+      actions: [
+        if (!_listingRoom)
+          IconButton(
+            key: const ValueKey('shop-open-journal'),
+            tooltip: 'Журнал крамнички',
+            onPressed: _ready && !_busy ? _openJournal : null,
+            icon: Badge(
+              isLabelVisible: _ready,
+              label: Text('$_goalCount/3'),
+              child: const Icon(Icons.menu_book_rounded),
+            ),
+          ),
+      ],
+    ),
     body: SafeArea(child: Center(child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 540),
       child: ListView(padding: const EdgeInsets.all(14), children: [
@@ -972,7 +1042,7 @@ class _ShopAdventureState extends State<ShopAdventure>
         ] else if (!_listingRoom) ...[
           if (_trainShelf != null)
             const Text('Потяг з майстерні вже на ігровій вітрині.'),
-          Text('На вітрині: ${_toys.asMap().keys.where((i) => (_stock & (1 << i)) != 0).length} із 3'),
+          Text('На вітрині: $_stocked із 3'),
           if (_open && _hallLayout.count == 1) Wrap(spacing: 8, children: [
             TextButton.icon(onPressed: _busy || _carry != null || _carryTrain ? null : () {
               setState(() => _shelfX = _shelfX > .45 ? .32 : .60);
