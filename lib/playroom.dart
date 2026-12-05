@@ -92,7 +92,8 @@ class PlayroomScreen extends StatefulWidget {
   State<PlayroomScreen> createState() => _PlayroomScreenState();
 }
 
-class _PlayroomScreenState extends State<PlayroomScreen> {
+class _PlayroomScreenState extends State<PlayroomScreen>
+    with SingleTickerProviderStateMixin {
   static const storageKey = 'toytown.playroom.v1';
   static const pieceSize = 54.0;
   static const toySize = 48.0;
@@ -112,6 +113,56 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
   final windowsill = <_Flower>[];
   bool tendingPlant = false;
   int petHops = 0;
+  late final AnimationController _roomWalk;
+  Offset? _walkFrom, _walkTo, _stepMarker;
+  bool _facesLeft = false;
+
+  Offset get _playPetPosition {
+    final dest = _walkTo;
+    final origin = _walkFrom;
+    if (dest == null || origin == null) return positions[_Piece.pet]!;
+    return Offset.lerp(origin, dest,
+      Curves.easeInOutCubic.transform(_roomWalk.value))!;
+  }
+
+  void _forgetWalk() {
+    _roomWalk.stop();
+    _walkFrom = null;
+    _walkTo = null;
+    _stepMarker = null;
+    _facesLeft = false;
+  }
+
+  void _walkToFloor(Offset local, Size size) {
+    // The selected point is the paws' destination, not the sprite's center.
+    if (local.dy < size.height * .60) return;
+    final origin = _playPetPosition;
+    final pad = ((roomPetSize / 2 + 3) / size.width).clamp(.10, .36).toDouble();
+    final to = Offset(
+      bounded(local.dx / size.width, pad, 1 - pad),
+      bounded((local.dy - roomPetSize * .43) / size.height, .56, .86),
+    );
+    final distance = (to - origin).distance;
+    if (distance < .035) return;
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    setState(() {
+      _walkFrom = origin;
+      _walkTo = to;
+      _stepMarker = reduce ? null : to.translate(0, roomPetSize * .43 / size.height);
+      if ((to.dx - origin.dx).abs() > .018) _facesLeft = to.dx < origin.dx;
+      petHops = 0;
+      toyNearPet = null;
+      tendingPlant = false;
+      playMessage = null;
+      _roomWalk.duration = Duration(milliseconds: (235 + distance * 920).round());
+      if (reduce) {
+        _roomWalk.value = 1;
+      } else {
+        _roomWalk.forward(from: 0);
+      }
+    });
+  }
+
   final floorToys = <_RoomToy, Offset>{};
   _RoomToy? activeToy;
   _RoomToy? selectedToy;
@@ -175,10 +226,17 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
   @override
   void initState() {
     super.initState();
+    _roomWalk = AnimationController(vsync: this);
     if (isTidy) tidyToys.shuffle();
     fittingPack = widget.initialPack;
     fittingEvening = widget.startsEvening;
     restore();
+  }
+
+  @override
+  void dispose() {
+    _roomWalk.dispose();
+    super.dispose();
   }
 
   double bounded(double value, double min, double max) =>
@@ -360,6 +418,7 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
       windowsill.clear();
       tendingPlant = false;
       petHops = 0;
+      _forgetWalk();
       floorToys.clear();
       activeToy = null;
       selectedToy = null;
@@ -376,6 +435,7 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
     tendingPlant = piece == _Piece.plant;
     switch (piece) {
       case _Piece.pet:
+        if (_roomWalk.isAnimating) return;
         setState(() {
           petHops++;
           playMessage = 'Улюбленець радіє!';
@@ -431,7 +491,7 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
     return pet is PetPortrait && !pet.grounded;
   }
 
-  Widget _petAtFloor(Widget pet, {double lift = 0}) => SizedBox.square(
+  Widget _petAtFloor(Widget pet, {double lift = 0, bool facesLeft = false}) => SizedBox.square(
     dimension: roomPetSize,
     child: Stack(
       clipBehavior: Clip.none,
@@ -447,7 +507,10 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
               child: PetFloorContact(airborne: lift, tint: const Color(0xff514052)),
             ),
           ),
-        Transform.translate(offset: Offset(0, -12 * lift), child: pet),
+        Transform.translate(
+          offset: Offset(0, -12 * lift),
+          child: Transform.flip(flipX: facesLeft, child: pet),
+        ),
       ],
     ),
   );
@@ -478,15 +541,21 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
     );
     if (playing) {
       if (piece != _Piece.pet) return tile;
+      if (_roomWalk.isAnimating) {
+        final progress = _roomWalk.value;
+        final lift = math.sin(progress * math.pi * 6).abs()
+            * math.sin(progress * math.pi) * .54;
+        return _petAtFloor(tile, lift: lift, facesLeft: _facesLeft);
+      }
       if (petHops == 0 || MediaQuery.disableAnimationsOf(context)) {
-        return _petAtFloor(tile);
+        return _petAtFloor(tile, facesLeft: _facesLeft);
       }
       return TweenAnimationBuilder<double>(
         key: ValueKey(petHops),
         tween: Tween(begin: 0, end: 1),
         duration: const Duration(milliseconds: 420),
         builder: (_, progress, child) =>
-            _petAtFloor(child!, lift: math.sin(progress * math.pi)),
+            _petAtFloor(child!, lift: math.sin(progress * math.pi), facesLeft: _facesLeft),
         child: tile,
       );
     }
@@ -557,7 +626,7 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
   );
 
   Widget carpetToy(_RoomToy item, Size size) {
-    final pet = positions[_Piece.pet]!;
+    final pet = playing ? (_walkTo ?? _playPetPosition) : positions[_Piece.pet]!;
     final rest = floorToys[item]!;
     final near = toyNearPet == item;
     final selectedHere = selectedToy == item;
@@ -654,6 +723,10 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
                       behavior: HitTestBehavior.opaque,
                       key: const ValueKey('playroom-floor'),
                       onTapUp: (details) {
+                        if (playing) {
+                          _walkToFloor(details.localPosition, size);
+                          return;
+                        }
                         final item = selected ?? selectedToy;
                         if (item != null) placeAt(item, details.globalPosition);
                       },
@@ -700,7 +773,13 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
                           ),
                         ),
                       ),
+                    if (playing)
+                      AnimatedBuilder(
+                        animation: _roomWalk,
+                        builder: (_, __) => _walkingPetLayer(size),
+                      ),
                     for (final piece in _Piece.values)
+                      if (!playing || piece != _Piece.pet)
                       Positioned(
                         left: positions[piece]!.dx * size.width -
                             (piece == _Piece.pet ? roomPetSize : pieceSize) / 2,
@@ -718,6 +797,38 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
       ),
     ),
   );
+
+  Widget _walkingPetLayer(Size size) {
+    final pet = _playPetPosition;
+    final marker = _stepMarker;
+    return Positioned.fill(
+      child: Stack(clipBehavior: Clip.none, children: [
+        if (marker != null && _roomWalk.isAnimating)
+          Positioned(
+            left: marker.dx * size.width - 13,
+            top: marker.dy * size.height - 6,
+            width: 26,
+            height: 12,
+            child: IgnorePointer(child: DecoratedBox(
+              key: const ValueKey('playroom-step-marker'),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(
+                  color: const Color(0xff744679)
+                      .withValues(alpha: .57 * (1 - _roomWalk.value)),
+                  width: 2,
+                ),
+              ),
+            )),
+          ),
+        Positioned(
+          left: pet.dx * size.width - roomPetSize / 2,
+          top: pet.dy * size.height - roomPetSize / 2,
+          child: roomItem(_Piece.pet),
+        ),
+      ]),
+    );
+  }
 
   Widget tidyStage() => Center(
     child: ConstrainedBox(
@@ -943,6 +1054,7 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
                     selected: {playing},
                     onSelectionChanged: (value) => setState(() {
                       playing = value.single;
+                      _forgetWalk();
                       tendingPlant = false;
                       selected = null;
                       selectedToy = null;
@@ -956,6 +1068,8 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
                 room(),
                 const SizedBox(height: 12),
                 if (playing) ...[
+                  const Text('Торкнися підлоги, щоб улюбленець підійшов.'),
+                  const SizedBox(height: 4),
                   Semantics(
                     liveRegion: true,
                     child: Text(
