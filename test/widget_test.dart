@@ -107,8 +107,11 @@ void main() {
     await tester.pumpAndSettle();
     await visit('games');
     expect(find.byKey(const ValueKey('world-tab-3')), findsOneWidget);
+    await hit(find.byKey(const ValueKey('game-mini')));
     await hit(find.byKey(const ValueKey('world-play-memory')));
     expect(find.text('Знайди пару'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
     await hit(find.byKey(const ValueKey('game-map')));
@@ -136,6 +139,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    await press(find.byKey(const ValueKey('game-mini')));
     await press(find.byKey(const ValueKey('world-play-sorting')));
     final currentToy = find.byKey(const ValueKey('sort-current-toy'));
     const categories = {
@@ -162,8 +166,11 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(currentToy, findsNothing);
-    expect(find.byKey(const ValueKey('world-tab-3')), findsOneWidget);
+    expect(find.byKey(const ValueKey('world-tab-5')), findsOneWidget);
     expect(find.byKey(const ValueKey('world-play-sorting')), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('world-tab-3')), findsOneWidget);
   });
 
   testWidgets('guest keeps their named pet, room and outfit after reopening', (tester) async {

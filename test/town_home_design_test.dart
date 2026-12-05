@@ -63,4 +63,57 @@ void main() {
     expect(key('home-open-adventure'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('the play board groups four choices and returns from minigames',
+      (tester) async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(
+          disableAnimations: true,
+          textScaler: const TextScaler.linear(1.4),
+        ),
+        child: child!,
+      ),
+      home: ToyTownWorld(openListings: () {}, openParent: () {}),
+    ));
+    await tester.pumpAndSettle();
+
+    Finder key(String value) => find.byKey(ValueKey(value));
+    Future<void> tap(String value) async {
+      final target = key(value);
+      if (target.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(target, 100);
+      }
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('world-open-games');
+    expect(key('home-open-adventure').hitTestable(), findsOneWidget);
+    final room = key('world-open-playroom');
+    final pet = key('game-pet');
+    final mini = key('game-mini');
+    if (room.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(room, 100);
+    }
+    expect(tester.getTopLeft(room).dy, tester.getTopLeft(pet).dy);
+    expect(tester.getTopLeft(room).dx, lessThan(tester.getTopLeft(pet).dx));
+    expect(key('family-agreements'), findsNothing);
+    expect(key('world-play-memory'), findsNothing);
+    await tap('game-mini');
+    expect(key('world-play-memory').hitTestable(), findsOneWidget);
+    expect(key('world-play-sorting').hitTestable(), findsOneWidget);
+    expect(mini, findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(key('world-tab-3'), findsOneWidget);
+    expect(key('world-play-sorting'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
 }
