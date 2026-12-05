@@ -4,6 +4,7 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:toytown/pet_memory_game.dart';
 import 'package:toytown/playroom.dart';
+import 'package:toytown/playroom_prop.dart';
 import 'package:toytown/toy_sort_game.dart';
 import 'package:toytown/toytown_world.dart';
 import 'package:toytown/town_quests.dart';
@@ -176,6 +177,13 @@ void main() {
     final plant = find.byKey(const ValueKey('playroom-plant'));
     final chest = find.byKey(const ValueKey('playroom-chest'));
     final pet = find.byKey(const ValueKey('playroom-pet'));
+    RoomProp prop(Finder target) => tester.widget<RoomProp>(
+      find.descendant(of: target, matching: find.byType(RoomProp)),
+    );
+    expect(prop(lamp).kind, RoomPropKind.lamp);
+    expect(prop(plant).kind, RoomPropKind.plant);
+    expect(prop(chest).kind, RoomPropKind.chest);
+    expect(prop(chest).active, isFalse);
     final originalPet = tester.getCenter(pet);
     await tester.tap(pet);
     await tester.pump();
@@ -187,13 +195,16 @@ void main() {
     await tester.tap(lamp);
     await tester.pumpAndSettle();
     expect(find.text('Лампа світиться'), findsOneWidget);
+    expect(prop(lamp).active, isTrue);
     for (var i = 0; i < 3; i++) {
       await tester.tap(plant);
       await tester.pump();
     }
     expect(find.text('Вазон розквітнув!'), findsOneWidget);
+    expect(prop(plant).growth, 3);
     await tester.tap(chest);
     await tester.pumpAndSettle();
+    expect(prop(chest).active, isTrue);
     await tester.tap(find.widgetWithText(ChoiceChip, 'Потяг'));
     await tester.pumpAndSettle();
     final carpetToy = find.byKey(const ValueKey('playroom-carpet-toy'));
@@ -217,13 +228,13 @@ void main() {
     await tester.pumpWidget(screen);
     await tester.pumpAndSettle();
     expect(carpetToy, findsOneWidget);
-    expect(find.byIcon(Icons.lightbulb_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.local_florist_rounded), findsOneWidget);
+    expect(prop(lamp).active, isTrue);
+    expect(prop(plant).growth, 3);
     await tester.tap(find.byTooltip('Початкове оформлення'));
     await tester.pumpAndSettle();
     expect(carpetToy, findsNothing);
-    expect(find.byIcon(Icons.lightbulb_rounded), findsNothing);
-    expect(find.byIcon(Icons.local_florist_rounded), findsNothing);
+    expect(prop(lamp).active, isFalse);
+    expect(prop(plant).growth, 0);
   });
 
   testWidgets('a flower from the previous version can grow into a saved windowsill garden',
