@@ -7,23 +7,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'decor_room_art.dart';
 import 'dimensional_toy.dart';
+import 'playroom_prop.dart';
 import 'world_art.dart';
 
 enum _Piece {
-  pet('Улюбленець', Icons.pets, Color(0xFFFFDFC3), Offset(.5, .72)),
-  lamp('Лампа', Icons.light_rounded, Color(0xFFFFE4A0), Offset(.18, .58)),
-  plant('Вазон', Icons.yard_rounded, Color(0xFFD2E9C8), Offset(.82, .59)),
-  chest(
-    'Скриня',
-    Icons.inventory_2_rounded,
-    Color(0xFFE2D5FB),
-    Offset(.74, .84),
-  );
+  pet('Улюбленець', Offset(.5, .72)),
+  lamp('Лампа', Offset(.18, .58)),
+  plant('Вазон', Offset(.82, .59)),
+  chest('Скриня', Offset(.74, .84));
 
-  const _Piece(this.label, this.icon, this.colour, this.start);
+  const _Piece(this.label, this.start);
   final String label;
-  final IconData icon;
-  final Color colour;
   final Offset start;
 }
 
@@ -421,14 +415,6 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
     save();
   }
 
-  IconData pieceIcon(_Piece piece) => switch (piece) {
-    _Piece.lamp when lampOn => Icons.lightbulb_rounded,
-    _Piece.plant when watering == 3 => Icons.local_florist_rounded,
-    _Piece.plant when watering > 0 => Icons.eco_rounded,
-    _Piece.chest when chestOpen => Icons.toys_rounded,
-    _ => piece.icon,
-  };
-
   String pieceLabel(_Piece piece) => !playing
       ? piece.label
       : switch (piece) {
@@ -522,26 +508,21 @@ class _PlayroomScreenState extends State<PlayroomScreen> {
     if (piece == _Piece.pet) {
       return SizedBox.square(dimension: roomPetSize, child: widget.pet);
     }
-    return Container(
-    width: pieceSize,
-    height: pieceSize,
-    decoration: BoxDecoration(
-      color: piece.colour,
-      borderRadius: BorderRadius.circular(17),
-      border: Border.all(
-        color: marked ? const Color(0xFF4B4079) : Colors.white,
-        width: 3,
+    return SizedBox.square(
+      dimension: pieceSize,
+      child: RoomProp(
+        kind: switch (piece) {
+          _Piece.lamp => RoomPropKind.lamp,
+          _Piece.plant => RoomPropKind.plant,
+          _Piece.chest => RoomPropKind.chest,
+          _Piece.pet => throw StateError('Pet uses its own portrait'),
+        },
+        active: (piece == _Piece.lamp && lampOn) ||
+            (piece == _Piece.chest && (chestOpen || (isTidy && carried != null))),
+        growth: piece == _Piece.plant ? watering : 0,
+        flower: flower.colour,
+        selected: marked,
       ),
-      boxShadow: const [
-        BoxShadow(
-          color: Color(0x280D2033),
-          blurRadius: 7,
-          offset: Offset(0, 4),
-        ),
-      ],
-    ),
-    alignment: Alignment.center,
-    child: Icon(pieceIcon(piece), size: 31, color: const Color(0xFF44365C)),
     );
   }
 
@@ -1193,19 +1174,27 @@ class _RoomPainter extends CustomPainter {
       canvas.restore();
       return;
     }
-    canvas.drawRect(
-      const Rect.fromLTWH(0, 0, 360, 300),
-      brush..color = wall.colour,
-    );
-    canvas.drawPath(
-      Path()
-        ..moveTo(0, 158)
-        ..lineTo(360, 158)
-        ..lineTo(360, 300)
-        ..lineTo(0, 300)
-        ..close(),
-      brush..color = const Color(0xFFFFDCA8),
-    );
+    const wallRect = Rect.fromLTWH(0, 0, 360, 161);
+    const wood = Rect.fromLTWH(0, 158, 360, 142);
+    canvas.drawRect(wallRect, brush..shader = LinearGradient(
+      begin: Alignment.topLeft, end: Alignment.bottomRight,
+      colors: [
+        Color.lerp(wall.colour, const Color(0xfffff0d9), .40)!,
+        Color.lerp(wall.colour, const Color(0xff587781), .34)!,
+      ],
+    ).createShader(wallRect));
+    canvas.drawRect(wood, brush..shader = const LinearGradient(
+      begin: Alignment.topCenter, end: Alignment.bottomCenter,
+      colors: [Color(0xffb6815d), Color(0xffecc69a)],
+    ).createShader(wood));
+    brush.shader = null;
+    for (final left in [0.0, 360.0]) {
+      final right = left == 0 ? 25.0 : 335.0;
+      canvas.drawPath(Path()
+        ..moveTo(left, 0)..lineTo(right, 17)..lineTo(right, 150)
+        ..lineTo(left, 164)..close(),
+        brush..color = const Color(0x20594b62));
+    }
     canvas.drawLine(
       const Offset(0, 158),
       const Offset(360, 158),
@@ -1219,14 +1208,25 @@ class _RoomPainter extends CustomPainter {
     for (final y in [183.0, 215.0, 255.0]) {
       canvas.drawLine(Offset(0, y), Offset(360, y), brush);
     }
+    for (var i = -1; i <= 7; i++) {
+      canvas.drawLine(Offset(68 + i * 37.0, 163), Offset(-70 + i * 74.0, 300),
+        brush..color = const Color(0x5597674f)..strokeWidth = 1.3);
+    }
+    const rug = Rect.fromLTWH(69, 182, 222, 98);
+    canvas.drawOval(rug.shift(const Offset(0, 5)), brush..color = const Color(0x45683e44));
+    canvas.drawOval(rug, brush..color = const Color(0xffc77b87));
     canvas.drawOval(
-      const Rect.fromLTWH(69, 182, 222, 98),
-      brush..color = const Color(0xFFE9A3A3),
+      rug.deflate(6),
+      brush..shader = const LinearGradient(
+        colors: [Color(0xffffd4c7), Color(0xffd991a1)],
+        begin: Alignment.topLeft, end: Alignment.bottomRight,
+      ).createShader(rug),
     );
-    canvas.drawOval(
-      const Rect.fromLTWH(78, 190, 204, 82),
-      brush..color = const Color(0xFFFFC7C5),
-    );
+    brush.shader = null;
+    canvas.drawOval(rug.deflate(12), brush
+      ..color = const Color(0x65fff4db)
+      ..style = PaintingStyle.stroke..strokeWidth = 1.3);
+    brush.style = PaintingStyle.fill;
     const window = Rect.fromLTWH(118, 23, 124, 108);
     canvas.drawRRect(
       RRect.fromRectAndRadius(window, const Radius.circular(19)),

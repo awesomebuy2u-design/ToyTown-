@@ -1,7 +1,7 @@
 name: toytown
 description: ToyTown — безпечний простір для обміну дитячими іграшками під наглядом батьків.
 publish_to: 'none'
-version: 1.0.72+82
+version: 1.0.73+83
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
