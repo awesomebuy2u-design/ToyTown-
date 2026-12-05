@@ -18,7 +18,8 @@ void main() {
   testWidgets('opens town and online setup', (tester) async {
     await tester.pumpWidget(const ToyTownApp());
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('home-open-adventure')).hitTestable(), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('home-family')));
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.text('Кабінет батьків'),
       200,
@@ -51,6 +52,10 @@ void main() {
       );
     })));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('home-family')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Додатково'));
+    await tester.pumpAndSettle();
     final exchange = find.byKey(const ValueKey('world-open-exchanges'));
     await tester.scrollUntilVisible(exchange, 200, scrollable: find.byType(Scrollable).first);
     await tester.ensureVisible(exchange);
@@ -69,60 +74,45 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: ToyTownWorld(
       openListings: () => catalogVisits++, openParent: () {}, openShops: () => shopVisits++)));
     await tester.pumpAndSettle();
-    Future<void> visit(String destination) async {
-      final target = find.byKey(ValueKey('village-door-$destination'));
+    final games = find.byKey(const ValueKey('world-open-games'));
+    Future<void> hit(Finder target) async {
       if (target.evaluate().isEmpty) {
         await tester.scrollUntilVisible(target, 160, scrollable: find.byType(Scrollable).first);
       }
       await tester.ensureVisible(target);
-      await tester.pump();
+      await tester.pumpAndSettle();
       await tester.tap(target);
       await tester.pumpAndSettle();
     }
-    Future<void> town() async {
-      await tester.tap(find.byType(NavigationDestination).first);
-      await tester.pumpAndSettle();
+    Future<void> visit(String destination) async {
+      await hit(find.byKey(const ValueKey('game-map')));
+      await hit(find.byKey(ValueKey('village-door-$destination')));
     }
-    await tester.scrollUntilVisible(find.text('Крамнички інших родин'), 200, scrollable: find.byType(Scrollable).first);
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Крамнички інших родин'));
-    await tester.pumpAndSettle();
-    expect(find.text('Крамнички інших родин').hitTestable(), findsOneWidget);
-    await tester.tap(find.text('Крамнички інших родин'));
-    await tester.pumpAndSettle();
+    await hit(find.byKey(const ValueKey('home-family')));
+    await hit(find.text('Додатково'));
+    await hit(find.text('Крамнички інших родин'));
     expect(shopVisits, 1);
-    // The parent section is below the map; return to the start of the town first.
-    final townScroll = tester.state<ScrollableState>(find.byType(Scrollable).first);
-    townScroll.position.jumpTo(townScroll.position.minScrollExtent);
+    await tester.pageBack();
     await tester.pumpAndSettle();
+    await hit(games);
     await visit('toys');
     expect(catalogVisits, 1);
     await visit('shop');
     expect(find.byKey(const ValueKey('world-shop-heading')), findsOneWidget);
-    await town();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await visit('pet');
     expect(find.text('Мій улюбленець'), findsOneWidget);
-    await town();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await visit('games');
-    expect(find.byKey(const ValueKey('world-games-heading')), findsOneWidget);
-    expect(find.byKey(const ValueKey('world-play-sorting')), findsOneWidget);
-    final memory = find.byKey(const ValueKey('world-play-memory'));
-    await tester.ensureVisible(memory);
-    await tester.pumpAndSettle();
-    await tester.tap(memory);
-    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('world-tab-3')), findsOneWidget);
+    await hit(find.byKey(const ValueKey('world-play-memory')));
     expect(find.text('Знайди пару'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await town();
-    final directoryShop = find.byKey(const ValueKey('village-link-shop'));
-    await tester.scrollUntilVisible(directoryShop, 200, scrollable: find.byType(Scrollable).first);
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(directoryShop);
-    await tester.pumpAndSettle();
-    expect(directoryShop.hitTestable(), findsOneWidget);
-    await tester.tap(directoryShop);
-    await tester.pumpAndSettle();
+    await hit(find.byKey(const ValueKey('game-map')));
+    await hit(find.byKey(const ValueKey('village-link-shop')));
     expect(find.byKey(const ValueKey('world-shop-heading')), findsOneWidget);
     expect(tester.getTopLeft(find.byKey(const ValueKey('world-shop-heading'))).dy, lessThan(300));
     expect(tester.takeException(), isNull);
@@ -133,10 +123,13 @@ void main() {
       home: ToyTownWorld(openListings: () {}, openParent: () {}),
     ));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(NavigationDestination).last);
+    await tester.tap(find.byKey(const ValueKey('world-open-games')));
     await tester.pumpAndSettle();
 
     Future<void> press(Finder finder) async {
+      if (finder.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(finder, 150);
+      }
       await tester.ensureVisible(finder);
       await tester.pumpAndSettle();
       await tester.tap(finder);
@@ -169,7 +162,7 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(currentToy, findsNothing);
-    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 3);
+    expect(find.byKey(const ValueKey('world-tab-3')), findsOneWidget);
     expect(find.byKey(const ValueKey('world-play-sorting')), findsOneWidget);
   });
 
@@ -184,7 +177,9 @@ void main() {
     );
 
     Future<void> openPet() async {
-      await tester.tap(find.byType(NavigationDestination).at(1));
+      await tester.tap(find.byKey(const ValueKey('world-open-games')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('game-pet')));
       await tester.pumpAndSettle();
     }
 
@@ -273,7 +268,9 @@ void main() {
     Future<void> openPet() async {
       await tester.pumpWidget(world());
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(NavigationDestination).at(1));
+      await tester.tap(find.byKey(const ValueKey('world-open-games')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('game-pet')));
       await tester.pumpAndSettle();
     }
     Future<void> top() async {
@@ -332,7 +329,9 @@ void main() {
     );
 
     Future<void> findTasks() async {
-      await tester.tap(find.byType(NavigationDestination).at(1));
+      await tester.tap(find.byKey(const ValueKey('world-open-games')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('game-pet')));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('daily-feed')), 160, scrollable: find.byType(Scrollable).first,
@@ -365,6 +364,8 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: ToyTownWorld(openListings: () {}, openParent: () {})));
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(find.byKey(const ValueKey('world-star-count'))).data, '0');
+    await tester.tap(find.byKey(const ValueKey('home-family')));
+    await tester.pumpAndSettle();
     final guestStatus = find.textContaining('Гостьовий прогрес');
     await tester.scrollUntilVisible(guestStatus, 190, scrollable: find.byType(Scrollable).first);
     expect(guestStatus, findsOneWidget);

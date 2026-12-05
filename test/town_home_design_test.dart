@@ -6,41 +6,61 @@ import 'package:toytown/shop_adventure.dart';
 import 'package:toytown/toytown_world.dart';
 
 void main() {
-  testWidgets(
-      'at 320 px the illustrated first screen opens its three clear destinations',
+  testWidgets('on a small phone play, search and parent actions are separate',
       (tester) async {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
-    await tester.binding.setSurfaceSize(const Size(320, 680));
+    await tester.binding.setSurfaceSize(const Size(320, 568));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    var visits = 0;
+    var searches = 0, reviews = 0, agreements = 0;
     await tester.pumpWidget(MaterialApp(
       builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-              disableAnimations: true,
-              textScaler: const TextScaler.linear(1.4)),
-          child: child!),
-      home: ToyTownWorld(openListings: () => visits++, openParent: () {}),
+        data: MediaQuery.of(context).copyWith(
+          disableAnimations: true,
+          textScaler: const TextScaler.linear(1.45),
+        ),
+        child: child!,
+      ),
+      home: ToyTownWorld(
+        openListings: () => searches++,
+        openParent: () {},
+        openReview: () async {
+          reviews++;
+        },
+        openAgreements: () => agreements++,
+      ),
     ));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('home-open-adventure')).hitTestable(),
-        findsOneWidget);
-    final fair = find.byKey(const ValueKey('home-trail-fair'));
-    final shop = find.byKey(const ValueKey('home-trail-shop'));
-    final games = find.byKey(const ValueKey('world-open-games'));
-    for (final target in [fair, shop, games]) {
-      expect(target.hitTestable(), findsOneWidget);
+    Finder key(String value) => find.byKey(ValueKey(value));
+    Future<void> tap(String value) async {
+      expect(key(value).hitTestable(), findsOneWidget);
+      await tester.tap(key(value));
+      await tester.pumpAndSettle();
     }
-    await tester.tap(fair);
-    expect(visits, 1);
-    await tester.tap(shop);
-    await tester.pumpAndSettle();
+
+    for (final id in ['world-open-games', 'home-search', 'home-family']) {
+      expect(key(id).hitTestable(), findsOneWidget);
+    }
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(key('family-agreements'), findsNothing);
+    await tap('home-search');
+    expect(searches, 1);
+    await tap('world-open-games');
+    expect(key('world-games-heading'), findsOneWidget);
+    expect(key('family-agreements'), findsNothing);
+    await tap('home-open-adventure');
     expect(find.byType(ShopAdventure), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(games);
+    expect(key('world-games-heading'), findsOneWidget);
+    await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('world-games-heading')), findsOneWidget);
+    await tap('home-family');
+    await tap('family-agreements');
+    await tap('family-approvals');
+    expect(agreements, 1);
+    expect(reviews, 1);
+    expect(key('home-open-adventure'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

@@ -129,7 +129,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the first screen launches the real adventure without scrolling', (tester) async {
+  testWidgets('the play entrance leads to the real adventure without scrolling', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 640));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(MaterialApp(
@@ -137,6 +137,8 @@ void main() {
         data: MediaQuery.of(context).copyWith(disableAnimations: true), child: child!),
       home: ToyTownWorld(openListings: () {}, openParent: () {}),
     ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('world-open-games')));
     await tester.pumpAndSettle();
     final launch = find.byKey(const ValueKey('home-open-adventure'));
     expect(launch.hitTestable(), findsOneWidget);
@@ -161,8 +163,10 @@ void main() {
       openListings: () {}, openParent: () {},
     )));
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.byType(NavigationDestination).at(2));
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byKey(const ValueKey('world-open-games')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('game-shop-style')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('shop-open-adventure')));
     await tester.pumpAndSettle();
     expect(find.text('Відкрий свою крамничку'), findsOneWidget);

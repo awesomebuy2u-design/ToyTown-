@@ -127,6 +127,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('home-family')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Додатково'));
+      await tester.pumpAndSettle();
       final entry = find.byKey(const ValueKey('world-decor-packs'));
       await tester.scrollUntilVisible(
         entry,

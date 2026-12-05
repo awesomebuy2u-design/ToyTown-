@@ -27,6 +27,8 @@ void main() {
         )));
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const ValueKey('world-open-games')));
+    await tester.pumpAndSettle();
     final room = find.byKey(const ValueKey('world-open-playroom'));
     if (room.evaluate().isEmpty) {
       await tester.scrollUntilVisible(room, 120, scrollable: find.byType(Scrollable).first);
@@ -125,6 +127,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    await tap(find.byKey(const ValueKey('world-open-games')));
     await tap(find.byKey(const ValueKey('world-open-quests')));
     await tap(find.text('Зіграти в «Знайди пару»'));
     expect(find.byType(PetMemoryGame), findsOneWidget);
@@ -300,6 +303,7 @@ void main() {
 
     await tester.pumpWidget(app);
     await tester.pumpAndSettle();
+    await open(find.byKey(const ValueKey('world-open-games')));
     await open(journal);
     expect(find.text('Касети: 3 із 4'), findsOneWidget);
     expect(medal, findsNothing);
@@ -309,6 +313,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pumpWidget(app);
     await tester.pumpAndSettle();
+    await open(find.byKey(const ValueKey('world-open-games')));
     await open(room);
     expect(medal, findsOneWidget);
 
@@ -316,6 +321,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pumpWidget(app);
     await tester.pumpAndSettle();
+    await open(find.byKey(const ValueKey('world-open-games')));
     await open(journal);
     expect(medal, findsOneWidget);
     await open(find.text('Зняти медаль'));
@@ -356,6 +362,7 @@ void main() {
 
     await tester.pumpWidget(app);
     await tester.pumpAndSettle();
+    await tap(find.byKey(const ValueKey('world-open-games')));
     await tap(journal);
     await tester.scrollUntilVisible(park, 160);
     await tap(park);
@@ -368,6 +375,7 @@ void main() {
 
     await tester.pageBack();
     await tester.pumpAndSettle();
+    await tap(find.byKey(const ValueKey('game-map')));
     final parkOnMap = find.byKey(const ValueKey('village-door-park'));
     await tester.scrollUntilVisible(parkOnMap, 160);
     await tap(parkOnMap);
@@ -382,6 +390,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pumpWidget(app);
     await tester.pumpAndSettle();
+    await tap(find.byKey(const ValueKey('world-open-games')));
     await tap(journal);
     expect(find.text('Касети: 4 із 4'), findsOneWidget);
     expect(find.text('Провідник містечка'), findsOneWidget);

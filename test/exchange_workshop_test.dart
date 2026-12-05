@@ -19,6 +19,10 @@ void main() {
       (tester) async {
     await tester.pumpWidget(const ToyTownApp());
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('home-family')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Підготувати іграшку до оголошення'));
+    await tester.pumpAndSettle();
     final entry = find.byKey(const ValueKey('world-exchange-workshop'));
     await tester.scrollUntilVisible(entry, 150, scrollable: find.byType(Scrollable).first);
     await tester.ensureVisible(entry);
