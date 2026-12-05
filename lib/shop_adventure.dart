@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'dimensional_toy.dart';
 import 'shop_room_layout.dart';
 import 'shop_journal.dart';
+import 'shop_trophy.dart';
 import 'world_art.dart' show PetPortrait;
 
 const _toys = [
@@ -187,6 +188,7 @@ class _ShopAdventureState extends State<ShopAdventure>
   int _trainCare = 0;
   _TrainPaint? _trainPaint;
   int? _trainShelf;
+  ShopTrophySpot? _trophySpot;
   bool _carryTrain = false;
   bool get _trainReady => _trainCare == 2 && _trainPaint != null;
   bool get _canCareTrain => _ready && _workshop && _trainCare < 2 && !_busy;
@@ -364,7 +366,7 @@ class _ShopAdventureState extends State<ShopAdventure>
       : _carryTrain ? ShopGoal.train
       : !_allGuestsServed ? ShopGoal.guests
       : _trainShelf == null ? ShopGoal.train : null;
-    final target = await showModalBottomSheet<ShopGoal>(
+    final result = await showModalBottomSheet<ShopJournalResult>(
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
@@ -373,6 +375,7 @@ class _ShopAdventureState extends State<ShopAdventure>
         stocked: _stocked,
         greeted: _visits,
         trainSteps: _trainSteps,
+        trophySpot: _trophySpot,
         next: next,
         action: switch (next) {
           ShopGoal.shelves => 'До вітрини',
@@ -383,7 +386,17 @@ class _ShopAdventureState extends State<ShopAdventure>
         },
       ),
     );
-    if (!mounted || _listingRoom || _busy) return;
+    if (!mounted || _listingRoom || _busy || result == null) return;
+    if (result.spot case final spot?) {
+      if (_goalCount != ShopGoal.values.length) return;
+      if (_trophySpot != spot) {
+        setState(() => _trophySpot = spot);
+        _save();
+      }
+      if (_workshop) _leaveWorkshop();
+      return;
+    }
+    final target = result.next;
     if (target == ShopGoal.guests) {
       if (_workshop) {
         _leaveWorkshop(invite: true);
@@ -445,6 +458,12 @@ class _ShopAdventureState extends State<ShopAdventure>
                   }
                 }
               }
+              if (_goalCount == ShopGoal.values.length) {
+                final savedSpot = savedRooms['trophy'];
+                for (final spot in ShopTrophySpot.values) {
+                  if (savedSpot == spot.name) _trophySpot = spot;
+                }
+              }
               final placements = savedRooms['placements'];
               if (placements is List && placements.length == _toys.length) {
                 for (var i = 0; i < _toys.length; i++) {
@@ -469,6 +488,7 @@ class _ShopAdventureState extends State<ShopAdventure>
         'hall': _hallLayout.toJson(), 'workshop': _workshopLayout.toJson(),
         'placements': _placements, 'visits': _visits,
         'bench': {'care': _trainCare, 'paint': _trainPaint?.name, 'shelf': _trainShelf},
+        if (_trophySpot case final spot?) 'trophy': spot.name,
       }),
     ];
     final previous = _pendingWrites[_key] ?? Future<void>.value();
@@ -638,6 +658,9 @@ class _ShopAdventureState extends State<ShopAdventure>
       Positioned(left: x * width, top: y * height,
         width: w * width, height: h * height, child: child);
 
+    final trophySize = math.min(viewport * .18, height * .18);
+    final trophySpot = _trophySpot;
+
     return ClipRRect(
       borderRadius: BorderRadius.circular(26),
       child: Stack(clipBehavior: Clip.hardEdge, children: [
@@ -651,6 +674,11 @@ class _ShopAdventureState extends State<ShopAdventure>
           },
           child: CustomPaint(painter: _RoomPainter(workshop: _workshop, mint: _mint)),
         )),
+        if (!_workshop && !_listingRoom && trophySpot != null)
+          at(trophySpot.centerX - trophySize / (2 * width), .06,
+            trophySize / width, trophySize / height,
+            _object('trophy', 'Трофей «Майстер крамнички». ${trophySpot.label}',
+              ShopTrophy(spot: trophySpot), _busy ? null : _openJournal)),
         if (!_workshop) ...[
           if (!_listingRoom) at(.76, .28, .22, .45, _object('door',
             _complete ? 'До майстерні' : 'Майстерня, ще зачинено',

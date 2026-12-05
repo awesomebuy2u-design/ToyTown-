@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import 'shop_trophy.dart';
+
+typedef ShopJournalResult = ({ShopGoal? next, ShopTrophySpot? spot});
+
 enum ShopGoal {
   shelves('Відкрий вітрину', Icons.storefront_rounded, Color(0xffffedc7), 3),
   guests('Допоможи гостям', Icons.favorite_rounded, Color(0xffe3f2df), 3),
@@ -12,7 +16,7 @@ enum ShopGoal {
   final int target;
 }
 
-/// The journal reads existing game progress. It has no listing or save actions.
+/// Reads game progress and returns choices to the room that owns the save.
 class ShopJournal extends StatelessWidget {
   const ShopJournal({
     super.key,
@@ -21,11 +25,13 @@ class ShopJournal extends StatelessWidget {
     required this.trainSteps,
     required this.next,
     required this.action,
+    this.trophySpot,
   });
 
   final int stocked, greeted, trainSteps;
   final ShopGoal? next;
   final String action;
+  final ShopTrophySpot? trophySpot;
 
   int steps(ShopGoal goal) => switch (goal) {
         ShopGoal.shelves => stocked,
@@ -75,16 +81,43 @@ class ShopJournal extends StatelessWidget {
             Text('Виконано: $done із 3',
                 key: const ValueKey('shop-journal-count')),
             const SizedBox(height: 12),
-            if (done == ShopGoal.values.length)
-              const Card(
-                color: Color(0xffffe7a5),
+            if (done == ShopGoal.values.length) ...[
+              Card(
+                color: const Color(0xffffe7a5),
                 child: ListTile(
-                  leading: Icon(Icons.emoji_events_rounded,
+                  leading: const Icon(Icons.emoji_events_rounded,
                       color: Color(0xff855216)),
-                  title: Text('Майстер крамнички'),
-                  subtitle: Text('Усі три цілі виконано!'),
+                  title: const Text('Майстер крамнички'),
+                  subtitle: Text(trophySpot == null
+                      ? 'Усі три цілі виконано!'
+                      : 'Трофей у залі: ${trophySpot!.label.toLowerCase()}.'),
                 ),
               ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 8, 4, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(trophySpot == null
+                        ? 'Де виставити трофей?'
+                        : 'Куди переставити трофей?'),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final spot in ShopTrophySpot.values)
+                          ChoiceChip(
+                            key: ValueKey('shop-trophy-choose-${spot.name}'),
+                            label: Text(spot.label),
+                            selected: trophySpot == spot,
+                            onSelected: (_) => Navigator.of(context)
+                                .pop<ShopJournalResult>((next: null, spot: spot)),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
             for (final goal in ShopGoal.values)
               Card(
                 margin: const EdgeInsets.only(bottom: 8),
@@ -136,7 +169,8 @@ class ShopJournal extends StatelessWidget {
             const SizedBox(height: 8),
             FilledButton.icon(
               key: const ValueKey('shop-journal-next'),
-              onPressed: () => Navigator.of(context).pop(next),
+              onPressed: () => Navigator.of(context)
+                  .pop<ShopJournalResult>((next: next, spot: null)),
               icon: Icon(next == null
                   ? Icons.check_rounded
                   : Icons.arrow_forward_rounded),
