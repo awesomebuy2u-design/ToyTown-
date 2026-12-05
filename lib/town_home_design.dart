@@ -127,3 +127,114 @@ class TownHomeLink extends StatelessWidget {
         ),
       );
 }
+
+/// A two-column board keeps the main choices together without fixed text heights.
+class TownPlayBoard extends StatelessWidget {
+  const TownPlayBoard({
+    super.key,
+    required this.room,
+    required this.pet,
+    required this.quests,
+    required this.miniGames,
+  });
+
+  final VoidCallback room, pet, quests, miniGames;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        children: [
+          _pair([
+            _PlayTile(
+              key: const ValueKey('world-open-playroom'),
+              title: 'Ігрова кімната',
+              icon: Icons.weekend_rounded,
+              color: const Color(0xfffae1c6),
+              onTap: room,
+            ),
+            _PlayTile(
+              key: const ValueKey('game-pet'),
+              title: 'Улюбленець',
+              icon: Icons.pets_rounded,
+              color: const Color(0xffd6ecdc),
+              onTap: pet,
+            ),
+          ]),
+          const SizedBox(height: 8),
+          _pair([
+            _PlayTile(
+              key: const ValueKey('world-open-quests'),
+              title: 'Квести й касети',
+              icon: Icons.album_rounded,
+              color: const Color(0xffeddef8),
+              onTap: quests,
+            ),
+            _PlayTile(
+              key: const ValueKey('game-mini'),
+              title: 'Мініігри',
+              icon: Icons.extension_rounded,
+              color: const Color(0xffd9eaf6),
+              onTap: miniGames,
+            ),
+          ]),
+        ],
+      );
+
+  Widget _pair(List<Widget> tiles) => IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: tiles.first),
+            const SizedBox(width: 8),
+            Expanded(child: tiles.last),
+          ],
+        ),
+      );
+}
+
+class _PlayTile extends StatelessWidget {
+  const _PlayTile({
+    super.key,
+    required this.title,
+    required this.icon,
+    required this.color,
+    required this.onTap,
+  });
+
+  final String title;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        child: Material(
+          color: color,
+          borderRadius: BorderRadius.circular(22),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 10, 8, 11),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  ExcludeSemantics(
+                    child: Icon(icon, size: 26, color: const Color(0xff30334a)),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          color: const Color(0xff30334a),
+                          fontWeight: FontWeight.w800,
+                        ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+}

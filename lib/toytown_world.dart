@@ -599,7 +599,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
       await Navigator.of(context).push<void>(
         MaterialPageRoute(builder: (_) => ToySortGame(
           onFinish: () => quests.complete(TownQuest.sorting),
-          returnLabel: fromQuest ? 'До журналу' : 'На галявину',
+          returnLabel: fromQuest ? 'До журналу' : 'До мініігор',
         )),
       );
     } finally {
@@ -874,7 +874,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     setState(() => tab = index);
   }
 
-  int get previousTab => tab == 1 || tab == 2 ? 3 : 0;
+  int get previousTab => tab == 1 || tab == 2 || tab == 5 ? 3 : 0;
 
   void openTownMap() => Navigator.of(context).push<void>(MaterialPageRoute(
     builder: (mapContext) {
@@ -907,7 +907,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
       appBar: AppBar(backgroundColor: const Color(0xFFFBF6EE),
         leading: tab == 0 ? null : BackButton(onPressed: () => showTab(previousTab)),
         title: Row(mainAxisSize: MainAxisSize.min, children: [
-          Flexible(child: Text(tab == 4 ? 'Для батьків' : 'ToyTown', overflow: TextOverflow.ellipsis, style: const TextStyle(
+          Flexible(child: Text(tab == 4 ? 'Для батьків' : tab == 5 ? 'Мініігри' : 'ToyTown', overflow: TextOverflow.ellipsis, style: const TextStyle(
             color: Color(0xff27384d), fontWeight: FontWeight.w900, letterSpacing: -.5))),
           if (tab != 4) ...[
           const SizedBox(width: 8),
@@ -1030,28 +1030,23 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
             const SizedBox(height: 10),
             ShopAdventureEntrance(hero: questPet(quests.medalEquipped), onPlay: openShopAdventure),
             const SizedBox(height: 12),
-            TownHomeLink(key: const ValueKey('world-open-playroom'), title: 'Ігрова кімната',
-              icon: Icons.weekend_rounded, tint: const Color(0xfff7d2a9), onTap: openPlayroom),
-            TownHomeLink(key: const ValueKey('world-open-quests'), title: 'Квести й касети',
-              icon: Icons.album_rounded, tint: const Color(0xffded0f6), onTap: openQuests),
-            TownHomeLink(key: const ValueKey('game-pet'), title: 'Мій улюбленець',
-              icon: Icons.pets, tint: const Color(0xffcde8dc), onTap: () => showTab(1)),
-            TownHomeLink(key: const ValueKey('game-shop-style'), title: 'Прикрасити крамничку',
-              icon: Icons.palette_outlined, tint: const Color(0xfffce0c4), onTap: () => showTab(2)),
-            TownHomeLink(key: const ValueKey('game-map'), title: 'Мапа містечка',
-              icon: Icons.map_outlined, tint: const Color(0xffc9e4f1), onTap: openTownMap),
-            ExpansionTile(
-              title: const Text('Мініігри'),
-              initiallyExpanded: true,
-              children: [
-                TownHomeLink(key: const ValueKey('world-play-memory'), title: 'Знайди пару',
-                  icon: Icons.extension_rounded, tint: const Color(0xffded0f6),
-                  onTap: ready && !saving && !gameOpen ? playMemoryGame : null),
-                TownHomeLink(key: const ValueKey('world-play-sorting'), title: 'Розклади іграшки',
-                  icon: Icons.inventory_2_outlined, tint: const Color(0xffcde8dc),
-                  onTap: gameOpen ? null : playSortingGame),
-              ],
-            ),
+            TownPlayBoard(room: openPlayroom, pet: () => showTab(1),
+              quests: openQuests, miniGames: () => showTab(5)),
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 4, children: [
+              TextButton.icon(key: const ValueKey('game-map'), onPressed: openTownMap,
+                icon: const Icon(Icons.map_outlined), label: const Text('Мапа містечка')),
+              TextButton.icon(key: const ValueKey('game-shop-style'), onPressed: () => showTab(2),
+                icon: const Icon(Icons.palette_outlined), label: const Text('Декор крамнички')),
+            ]),
+          ] : tab == 5 ? [
+            TownHomeLink(key: const ValueKey('world-play-memory'), title: 'Знайди пару',
+              icon: Icons.extension_rounded, tint: const Color(0xffded0f6),
+              onTap: ready && !saving && !gameOpen ? playMemoryGame : null),
+            TownHomeLink(key: const ValueKey('world-play-sorting'), title: 'Розклади іграшки',
+              icon: Icons.inventory_2_outlined, tint: const Color(0xffcde8dc),
+              onTap: gameOpen ? null : playSortingGame),
+            const SizedBox(height: 12),
             Card(child: ListTile(
               leading: const Icon(Icons.stars_rounded, color: Color(0xFFE3A83C)),
               title: Text('Твої зірочки: $stars'),

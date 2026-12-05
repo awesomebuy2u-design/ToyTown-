@@ -310,7 +310,11 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('world-open-games')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('world-games-heading')), findsOneWidget);
-      await tester.scrollUntilVisible(find.byKey(const ValueKey('world-play-memory')), 140);
+      final mini = find.byKey(const ValueKey('game-mini'));
+      await tester.scrollUntilVisible(mini, 140);
+      await tester.ensureVisible(mini);
+      await tester.pumpAndSettle();
+      await tester.tap(mini);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('world-play-memory')), findsOneWidget);
       final stars = find.textContaining('Твої зірочки:');
