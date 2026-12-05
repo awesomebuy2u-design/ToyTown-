@@ -116,6 +116,7 @@ class WorldScreen extends StatelessWidget {
     )),
     openMyListings: () => openOnline(context, 1),
     openReview: () => openOnline(context, 2),
+    openAgreements: () => openOnline(context, 6),
     openToyIdea: () => openToyDraft(context),
     openWorkshop: () => Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (workshopContext) => ExchangeWorkshop(
@@ -186,7 +187,7 @@ class AuthGate extends StatelessWidget {
         listingBuilder: (item) => ListingCard(item: item, readOnly: true,
           requestGuardianContact: (item) => openContactForAdult(context, item)));
       if (browsing) return Scaffold(
-        appBar: AppBar(title: Text(exchangeFirst ? 'Ярмарок обміну' : 'Ярмарок іграшок')),
+        appBar: AppBar(title: Text(exchangeFirst ? 'Ярмарок обміну' : 'Знайти іграшку')),
         body: CatalogScreen(
           readOnly: true,
           exchangeFirst: exchangeFirst,
@@ -297,26 +298,46 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   late int index = widget.initialTab;
   final pages = const [CatalogScreen(), MyShopScreen(), ModerationScreen(), MapScreen(), FamilyScreen(), ChatsScreen(), AgreementsScreen()];
+  static const sections = <(String, IconData)>[
+    ('Каталог', Icons.storefront_outlined),
+    ('Мої оголошення', Icons.toys_outlined),
+    ('Погодження оголошень', Icons.fact_check_outlined),
+    ('Мапа', Icons.map_outlined),
+    ('Родина', Icons.family_restroom_outlined),
+    ('Повідомлення', Icons.chat_bubble_outline),
+    ('Угоди й обміни', Icons.handshake_outlined),
+  ];
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(leading: IconButton(tooltip: 'Заблокувати кабінет', icon: const Icon(Icons.lock_outline),
-      onPressed: GuardianScope.of(context)?.close), title: const Text('ToyTown'), actions: [
-      IconButton(tooltip: 'Про ToyTown', onPressed: () => showToyTownVersion(context), icon: const Icon(Icons.info_outline)),
-      IconButton(tooltip: 'Вийти', onPressed: () => db!.auth.signOut(), icon: const Icon(Icons.logout))
+      onPressed: GuardianScope.of(context)?.close), title: Text(sections[index].$1), actions: [
+      PopupMenuButton<int>(
+        tooltip: 'Розділи для батьків',
+        icon: const Icon(Icons.menu_rounded),
+        onSelected: (value) {
+          if (value == -1) {
+            db!.auth.signOut();
+          } else {
+            setState(() => index = value);
+          }
+        },
+        itemBuilder: (context) => [
+          for (final (i, section) in sections.indexed)
+            PopupMenuItem(value: i, child: Row(children: [
+              Icon(i == index ? Icons.check_rounded : section.$2),
+              const SizedBox(width: 12),
+              Flexible(child: Text(section.$1)),
+            ])),
+          const PopupMenuDivider(),
+          const PopupMenuItem(value: -1, child: Text('Вийти з акаунта')),
+        ],
+      ),
     ]),
     body: pages[index],
     floatingActionButton: index == 1 ? FloatingActionButton.extended(
       onPressed: () => Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<bool>(builder: (_) => const AddListingScreen())),
       icon: const Icon(Icons.add), label: const Text('Додати іграшку')) : null,
-    bottomNavigationBar: NavigationBar(selectedIndex: index, onDestinationSelected: (v) => setState(() => index = v), destinations: const [
-      NavigationDestination(icon: Icon(Icons.storefront_outlined), selectedIcon: Icon(Icons.storefront), label: 'Каталог'),
-      NavigationDestination(icon: Icon(Icons.toys_outlined), selectedIcon: Icon(Icons.toys), label: 'Моя крамничка'),
-      NavigationDestination(icon: Icon(Icons.verified_user_outlined), selectedIcon: Icon(Icons.verified_user), label: 'Підтвердження'),
-      NavigationDestination(icon: Icon(Icons.map_outlined), selectedIcon: Icon(Icons.map), label: 'Карта'),
-      NavigationDestination(icon: Icon(Icons.family_restroom_outlined), selectedIcon: Icon(Icons.family_restroom), label: 'Родина'),
-      NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat_bubble), label: 'Чати'),
-      NavigationDestination(icon: Icon(Icons.handshake_outlined), selectedIcon: Icon(Icons.handshake), label: 'Угоди'),
-    ]),
   );
 }
 
@@ -462,6 +483,12 @@ class _CatalogScreenState extends State<CatalogScreen> {
       final items = sortByPrice ? cheapestFirst(matches) : matches;
       return Column(children: [
         Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 8), child: Column(children: [
+          TextField(controller: search, onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(prefixIcon: const Icon(Icons.search),
+              hintText: city == null ? 'Пошук іграшок або міста' : 'Пошук іграшок', border: const OutlineInputBorder(),
+              suffixIcon: search.text.isEmpty ? null : IconButton(
+                icon: const Icon(Icons.clear), onPressed: () { search.clear(); setState(() {}); })),),
+          const SizedBox(height: 8),
           if (city == null)
             Align(
               alignment: Alignment.centerLeft,
@@ -508,12 +535,6 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 ],
               ]),
             ),
-          TextField(controller: search, onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(prefixIcon: const Icon(Icons.search),
-              hintText: city == null ? 'Пошук іграшок або міста' : 'Пошук іграшок', border: const OutlineInputBorder(),
-              suffixIcon: search.text.isEmpty ? null : IconButton(
-                icon: const Icon(Icons.clear), onPressed: () { search.clear(); setState(() {}); })),),
-          const SizedBox(height: 8),
           Row(children: [
             Expanded(child: DropdownButtonFormField<String>(isExpanded: true, key: ValueKey(category), initialValue: category,
               decoration: const InputDecoration(labelText: 'Категорія', border: OutlineInputBorder(), contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8)),

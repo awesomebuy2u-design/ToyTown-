@@ -282,13 +282,16 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(NavigationDestination).at(2));
+      await tester.tap(find.byKey(const ValueKey('home-family')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('shop-manage-listings')));
+      await tester.tap(find.byKey(const ValueKey('open-my-listings')));
       await tester.tap(find.text('Повідомлення'));
       expect(listings, 1);
       expect(chats, 1);
       expect(catalog, 0);
+      await tester.tap(find.text('Підготувати іграшку до оголошення'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.byType(ShelfCabinet), 140);
       expect(find.byType(ShelfCabinet), findsOneWidget);
       await tester.tap(find.byTooltip('Про ToyTown'));
       await tester.pumpAndSettle();
@@ -304,9 +307,11 @@ void main() {
         openListings: () {}, openParent: () {},
       )));
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(NavigationDestination).at(3));
+      await tester.tap(find.byKey(const ValueKey('world-open-games')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('world-games-heading')), findsOneWidget);
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('world-play-memory')), 140);
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('world-play-memory')), findsOneWidget);
       final stars = find.textContaining('Твої зірочки:');
       await tester.scrollUntilVisible(

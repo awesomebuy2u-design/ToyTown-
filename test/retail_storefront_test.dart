@@ -50,6 +50,10 @@ void main() {
       openParent: () {},
       openPartnerStores: () => opened++,
     )));
+    await tester.tap(find.byKey(const ValueKey('home-family')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Додатково'));
+    await tester.pumpAndSettle();
     final shops = find.byKey(const ValueKey('world-partner-stores'));
     await tester.scrollUntilVisible(shops, 180,
         scrollable: find.byType(Scrollable).first);

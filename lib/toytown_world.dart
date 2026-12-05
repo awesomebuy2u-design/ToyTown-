@@ -21,13 +21,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class ToyTownWorld extends StatefulWidget {
   const ToyTownWorld({super.key, required this.openListings, required this.openParent, this.openShops,
-    this.openParentForShelf, this.openMyListings, this.openPartnerStores, this.openDecorPacks, this.openExchanges, this.openWorkshop, this.openToyIdea, this.openReview, this.openChats, this.openOwnListing, this.addShelfToy, this.publishShelfLabels, this.client});
+    this.openParentForShelf, this.openMyListings, this.openPartnerStores, this.openDecorPacks, this.openExchanges, this.openWorkshop, this.openToyIdea, this.openReview, this.openAgreements, this.openChats, this.openOwnListing, this.addShelfToy, this.publishShelfLabels, this.client});
   final SupabaseClient? client;
   final VoidCallback openListings;
   final VoidCallback openParent;
   final VoidCallback? openShops, openExchanges, openPartnerStores;
   final ValueChanged<Widget>? openDecorPacks;
-  final VoidCallback? openMyListings, openChats, openWorkshop;
+  final VoidCallback? openMyListings, openChats, openWorkshop, openAgreements;
   final Future<void> Function()? openToyIdea, openReview, openParentForShelf;
   final Future<void> Function(Listing)? openOwnListing;
   final Future<void> Function(int, {String? label})? addShelfToy;
@@ -874,14 +874,42 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     setState(() => tab = index);
   }
 
+  int get previousTab => tab == 1 || tab == 2 ? 3 : 0;
+
+  void openTownMap() => Navigator.of(context).push<void>(MaterialPageRoute(
+    builder: (mapContext) {
+      void go(VoidCallback action) {
+        Navigator.of(mapContext).pop();
+        action();
+      }
+      return Scaffold(
+        appBar: AppBar(title: const Text('Мапа містечка')),
+        body: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
+          TownVillage(openToys: () => go(widget.openListings), openShop: () => go(() => showTab(2)),
+            openPet: () => go(() => showTab(1)), openGames: () => go(() => showTab(3)),
+            openPark: openLanternPark, theme: shopTheme, front: shopFront,
+            balloons: decorated, flowers: flowers, awning: awning, petName: petName,
+            portrait: questPet(quests.medalEquipped)),
+        ])),
+      );
+    },
+  ));
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return PopScope(
+      canPop: tab == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && tab != 0) showTab(previousTab);
+      },
+      child: Scaffold(
       backgroundColor: const Color(0xFFFBF6EE),
       appBar: AppBar(backgroundColor: const Color(0xFFFBF6EE),
+        leading: tab == 0 ? null : BackButton(onPressed: () => showTab(previousTab)),
         title: Row(mainAxisSize: MainAxisSize.min, children: [
-          const Flexible(child: Text('ToyTown', overflow: TextOverflow.ellipsis, style: TextStyle(
+          Flexible(child: Text(tab == 4 ? 'Для батьків' : 'ToyTown', overflow: TextOverflow.ellipsis, style: const TextStyle(
             color: Color(0xff27384d), fontWeight: FontWeight.w900, letterSpacing: -.5))),
+          if (tab != 4) ...[
           const SizedBox(width: 8),
           DecoratedBox(decoration: BoxDecoration(color: const Color(0xffffe8ab), borderRadius: BorderRadius.circular(22)),
             child: Semantics(label: 'Зірочки: $stars', excludeSemantics: true,
@@ -892,9 +920,10 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
                   Text('$stars', key: const ValueKey('world-star-count'),
                     style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
                 ])))),
+          ],
         ]), actions: [
         IconButton(tooltip: 'Про ToyTown', onPressed: () => showToyTownVersion(context), icon: const Icon(Icons.info_outline)),
-        IconButton(tooltip: 'Оновити прогрес', onPressed: saving ? null : loadProgress, icon: const Icon(Icons.refresh))]),
+        if (tab == 4) IconButton(tooltip: 'Оновити прогрес', onPressed: saving ? null : loadProgress, icon: const Icon(Icons.refresh))]),
       body: SafeArea(
         child: ListView(
           key: ValueKey('world-tab-$tab'),
@@ -902,71 +931,74 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
           padding: tab == 0 ? const EdgeInsets.fromLTRB(16, 6, 16, 20) : const EdgeInsets.all(20),
           children: [
             if (tab == 0) ...[
-              ShopAdventureEntrance(hero: questPet(quests.medalEquipped), onPlay: openShopAdventure),
-              const SizedBox(height: 15),
-              TownTrail(openShop: openShopAdventure, openFair: widget.openListings,
-                openGames: () => showTab(3)),
-              const SizedBox(height: 16),
-            ] else if (!online) ...[
-              const Text('Гостьовий прогрес зберігається лише на цьому пристрої.'),
+              TownStart(
+                hero: questPet(quests.medalEquipped),
+                play: () => showTab(3),
+                search: widget.openListings,
+                family: () => showTab(4),
+              ),
             ],
-            if (legacyProgress != null) ...[
+            if ((tab == 1 || tab == 4) && legacyProgress != null) ...[
               const Text('На пристрої є старий прогрес. Перенесіть його перед першим доглядом у цій родині.'),
               FilledButton.tonal(onPressed: saving ? null : importProgress, child: const Text('Перенести локальний прогрес у родину')),
             ],
-            if (saving) const LinearProgressIndicator(),
-            if (error != null) Text(error!),
-            if (!ready && error != null)
+            if (tab != 0 && saving) const LinearProgressIndicator(),
+            if (tab != 0 && error != null) Text(error!),
+            if (tab != 0 && !ready && error != null)
               TextButton(onPressed: loadProgress, child: const Text('Повторити')),
-            ...(tab == 0 ? [
-            Text('Пригоди', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
-            const SizedBox(height: 8),
-            TownHomeLink(key: const ValueKey('world-open-playroom'), title: 'Ігрова кімната',
-              subtitle: 'Меблі, іграшки та улюбленець',
-              icon: Icons.weekend_rounded, tint: const Color(0xfff7d2a9), onTap: openPlayroom),
-            TownHomeLink(key: const ValueKey('world-open-quests'), title: 'Квести й касети',
-              subtitle: 'Відкривай пригоди й збирай нагороди',
-              icon: Icons.album_rounded, tint: const Color(0xffded0f6), onTap: openQuests),
-            if (widget.openWorkshop != null)
-              TownHomeLink(key: const ValueKey('world-exchange-workshop'), title: 'Майстерня обміну',
-                icon: Icons.swap_horiz_rounded, tint: const Color(0xffbce3d4), onTap: widget.openWorkshop),
-            const SizedBox(height: 10),
-            Text('Стежки містечка', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
-            const SizedBox(height: 8),
-            TownVillage(openToys: widget.openListings, openShop: () => showTab(2),
-              openPet: () => showTab(1), openGames: () => showTab(3), openPark: openLanternPark,
-              theme: shopTheme, front: shopFront, balloons: decorated, flowers: flowers,
-              awning: awning, petName: petName, portrait: questPet(quests.medalEquipped)),
-            const SizedBox(height: 16),
-            Text('Для родини', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
-            const SizedBox(height: 8),
-            if (widget.openExchanges != null)
-              TownHomeLink(key: const ValueKey('world-open-exchanges'), title: 'Обмін іграшками',
-                icon: Icons.swap_horiz_rounded, tint: const Color(0xffc5e3d8), onTap: widget.openExchanges),
-            if (widget.openPartnerStores != null)
-              TownHomeLink(key: const ValueKey('world-partner-stores'), title: 'Мережеві магазини',
-                subtitle: 'Нові іграшки й ціни · для дорослих', icon: Icons.shopping_bag_outlined,
-                tint: const Color(0xffffdbb3), onTap: widget.openPartnerStores),
-            if (widget.openDecorPacks != null)
-              TownHomeLink(key: const ValueKey('world-decor-packs'), title: 'Набори декору',
-                subtitle: 'Перегляд для дорослих', icon: Icons.palette_outlined,
-                tint: const Color(0xffead9f6), onTap: () => widget.openDecorPacks!(questPet(quests.medalEquipped))),
+            ...(tab == 0 ? <Widget>[] : tab == 4 ? [
+            if (widget.openReview != null)
+              TownHomeLink(key: const ValueKey('family-approvals'), title: 'Погодити оголошення',
+                icon: Icons.fact_check_outlined, tint: const Color(0xffded0f6),
+                onTap: () => openShopFlow(widget.openReview!)),
+            if (widget.openAgreements != null)
+              TownHomeLink(key: const ValueKey('family-agreements'), title: 'Погодити обмін',
+                icon: Icons.handshake_outlined,
+                tint: const Color(0xffbce3d4), onTap: widget.openAgreements),
             if (widget.openMyListings != null)
               TownHomeLink(key: const ValueKey('open-my-listings'), title: 'Мої оголошення',
                 icon: Icons.inventory_2_outlined, tint: const Color(0xffdfd5f7), onTap: widget.openMyListings),
             if (widget.openChats != null)
               TownHomeLink(key: const ValueKey('open-my-chats'), title: 'Повідомлення',
                 icon: Icons.chat_bubble_outline, tint: const Color(0xffc9e4f1), onTap: widget.openChats),
-            if (widget.openShops != null)
-              TownHomeLink(title: 'Крамнички інших родин', icon: Icons.holiday_village_rounded,
-                tint: const Color(0xfff7d8ca), onTap: widget.openShops),
             TownHomeLink(title: 'Кабінет батьків', icon: Icons.family_restroom,
               tint: const Color(0xffd8e9cb), onTap: widget.openParent),
-            if (!online) ...[
-              const SizedBox(height: 4),
-              const Text('Гостьовий прогрес зберігається лише на цьому пристрої.'),
-              TextButton(onPressed: widget.openParent, child: const Text('Увійти для збереження в акаунті')),
-            ],
+            ExpansionTile(
+              title: const Text('Підготувати іграшку до оголошення'),
+              children: [
+                if (widget.openToyIdea != null)
+                  TownHomeLink(key: const ValueKey('shop-prepare-toy'), title: 'Створити чернетку',
+                    icon: Icons.toys_outlined, tint: const Color(0xffcde8dc),
+                    onTap: () => openShopFlow(widget.openToyIdea!)),
+                if (widget.openWorkshop != null)
+                  TownHomeLink(key: const ValueKey('world-exchange-workshop'), title: 'Майстерня обміну',
+                    icon: Icons.swap_horiz_rounded, tint: const Color(0xffbce3d4), onTap: widget.openWorkshop),
+                OwnShopShelves(key: ValueKey('shelves-$accountId-$familyId'),
+                  repository: online && familyId != null ? SupabaseShopShelvesRepository(widget.client!) : null,
+                  familyId: familyId, refreshVersion: shelfRefresh, demo: !online, theme: shopTheme, front: shopFront,
+                  balloons: decorated, flowers: flowers, awning: awning,
+                  onOpen: widget.openOwnListing, onManage: widget.openMyListings, onAdd: widget.addShelfToy == null ? null : (shelf) => widget.addShelfToy!(shelf)),
+              ],
+            ),
+            ExpansionTile(
+              title: const Text('Додатково'),
+              children: [
+                if (widget.openExchanges != null)
+                  TownHomeLink(key: const ValueKey('world-open-exchanges'), title: 'Пошук іграшок для обміну',
+                    icon: Icons.swap_horiz_rounded, tint: const Color(0xffc5e3d8), onTap: widget.openExchanges),
+                if (widget.openShops != null)
+                  TownHomeLink(title: 'Крамнички інших родин', icon: Icons.holiday_village_rounded,
+                    tint: const Color(0xfff7d8ca), onTap: widget.openShops),
+                if (widget.openPartnerStores != null)
+                  TownHomeLink(key: const ValueKey('world-partner-stores'), title: 'Мережеві магазини',
+                    icon: Icons.shopping_bag_outlined, tint: const Color(0xffffdbb3), onTap: widget.openPartnerStores),
+                if (widget.openDecorPacks != null)
+                  TownHomeLink(key: const ValueKey('world-decor-packs'), title: 'Набори декору',
+                    icon: Icons.palette_outlined, tint: const Color(0xffead9f6),
+                    onTap: () => widget.openDecorPacks!(questPet(quests.medalEquipped))),
+              ],
+            ),
+            if (!online) const Text('Гостьовий прогрес зберігається лише на цьому пристрої.'),
           ] : tab == 1 ? [
             Text('Мій улюбленець', style: Theme.of(context).textTheme.headlineMedium),
             PetScene(key:ValueKey(petKind),kind:petKind,name:petName,grown:careCount>=3,hat:look.$2==PetHeadwear.bucket,bow:look.$3==PetNeckwear.bow,outfit:look.$1.name,headwear:look.$2,neckwear:look.$3,activity:lastActivity,reaction:reaction,showTricks:true,room:petRoom,medal:quests.medalEquipped),
@@ -993,54 +1025,39 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
               child: Text(!canCare ? 'Наступний догляд завтра' : 'Подбати про улюбленця · +3 ⭐'),
             ),
           ] : tab == 3 ? [
-            Text('Ігрова галявина', key: const ValueKey('world-games-heading'),
+            Text('Пригоди', key: const ValueKey('world-games-heading'),
               style: Theme.of(context).textTheme.headlineMedium),
             const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(colors: [Color(0xFFFFE6AD), Color(0xFFD6F4E8)]),
-                borderRadius: BorderRadius.circular(28),
-              ),
-              child: Column(children: [
-                const Icon(Icons.extension_rounded, size: 84, color: Color(0xFF8065B7)),
-                const SizedBox(height: 12),
-                Text('Пригоди разом із $petName',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleLarge),
-                const SizedBox(height: 8),
-                const Text('Знайди пари карток або розклади іграшки по кошиках.',
-                  textAlign: TextAlign.center),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  key: const ValueKey('world-play-memory'),
-                  onPressed: ready && !saving && !gameOpen ? playMemoryGame : null,
-                  icon: const Icon(Icons.play_arrow_rounded),
-                  label: const Text('Грати у «Знайди пару»'),
-                ),
-                const SizedBox(height: 8),
-                FilledButton.tonalIcon(
-                  key: const ValueKey('world-play-sorting'),
-                  onPressed: gameOpen ? null : playSortingGame,
-                  icon: const Icon(Icons.inventory_2_outlined),
-                  label: const Text('Розклади іграшки'),
-                ),
-              ]),
-            ),
+            ShopAdventureEntrance(hero: questPet(quests.medalEquipped), onPlay: openShopAdventure),
             const SizedBox(height: 12),
+            TownHomeLink(key: const ValueKey('world-open-playroom'), title: 'Ігрова кімната',
+              icon: Icons.weekend_rounded, tint: const Color(0xfff7d2a9), onTap: openPlayroom),
+            TownHomeLink(key: const ValueKey('world-open-quests'), title: 'Квести й касети',
+              icon: Icons.album_rounded, tint: const Color(0xffded0f6), onTap: openQuests),
+            TownHomeLink(key: const ValueKey('game-pet'), title: 'Мій улюбленець',
+              icon: Icons.pets, tint: const Color(0xffcde8dc), onTap: () => showTab(1)),
+            TownHomeLink(key: const ValueKey('game-shop-style'), title: 'Прикрасити крамничку',
+              icon: Icons.palette_outlined, tint: const Color(0xfffce0c4), onTap: () => showTab(2)),
+            TownHomeLink(key: const ValueKey('game-map'), title: 'Мапа містечка',
+              icon: Icons.map_outlined, tint: const Color(0xffc9e4f1), onTap: openTownMap),
+            ExpansionTile(
+              title: const Text('Мініігри'),
+              initiallyExpanded: true,
+              children: [
+                TownHomeLink(key: const ValueKey('world-play-memory'), title: 'Знайди пару',
+                  icon: Icons.extension_rounded, tint: const Color(0xffded0f6),
+                  onTap: ready && !saving && !gameOpen ? playMemoryGame : null),
+                TownHomeLink(key: const ValueKey('world-play-sorting'), title: 'Розклади іграшки',
+                  icon: Icons.inventory_2_outlined, tint: const Color(0xffcde8dc),
+                  onTap: gameOpen ? null : playSortingGame),
+              ],
+            ),
             Card(child: ListTile(
               leading: const Icon(Icons.stars_rounded, color: Color(0xFFE3A83C)),
               title: Text('Твої зірочки: $stars'),
               subtitle: Text(online
                 ? 'Перша перемога дня у «Знайди пару» дає бонусну зірочку.'
                 : 'Увійди в родину, щоб зберігати нагороди.'),
-            )),
-            Card(child: ListTile(
-              leading: const Icon(Icons.pets_rounded, color: Color(0xFF629E8D)),
-              title: const Text('Завітати до улюбленця'),
-              subtitle: const Text('Доглядай, одягай і прикрашай свого друга'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => showTab(1),
             )),
           ] : [
             Text('Моя крамничка', key: const ValueKey('world-shop-heading'), style: Theme.of(context).textTheme.headlineMedium),
@@ -1056,28 +1073,6 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
                 onTap: openShopAdventure,
               ),
             ),
-            if (widget.openToyIdea != null) FilledButton.tonalIcon(
-              key: const ValueKey('shop-prepare-toy'),
-              onPressed: () => openShopFlow(widget.openToyIdea!),
-              icon: const Icon(Icons.toys_outlined),
-              label: const Text('Підготувати іграшку'),
-            ),
-            if (online && familyId != null && widget.openReview != null) TextButton.icon(
-              onPressed: () => openShopFlow(widget.openReview!),
-              icon: const Icon(Icons.fact_check_outlined),
-              label: const Text('На батьківській перевірці'),
-            ),
-            if (widget.openMyListings != null) FilledButton.icon(
-              key: const ValueKey('shop-manage-listings'), onPressed: widget.openMyListings,
-              icon: const Icon(Icons.inventory_2_outlined), label: const Text('Мої оголошення · додати / видалити')),
-            if (widget.openChats != null) TextButton.icon(onPressed: widget.openChats,
-              icon: const Icon(Icons.chat_bubble_outline), label: const Text('Повідомлення')),
-            const SizedBox(height: 12),
-            OwnShopShelves(key: ValueKey('shelves-$accountId-$familyId'),
-              repository: online && familyId != null ? SupabaseShopShelvesRepository(widget.client!) : null,
-              familyId: familyId, refreshVersion: shelfRefresh, demo: !online, theme: shopTheme, front: shopFront,
-              balloons: decorated, flowers: flowers, awning: awning,
-              onOpen: widget.openOwnListing, onManage: widget.openMyListings, onAdd: widget.addShelfToy == null ? null : (shelf) => widget.addShelfToy!(shelf)),
             const SizedBox(height:12),
             shopThemes(),
             const SizedBox(height: 12),
@@ -1097,15 +1092,6 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
           ],
         ),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: tab,
-        onDestinationSelected: showTab,
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Містечко'),
-          NavigationDestination(icon: Icon(Icons.pets), label: 'Улюбленець'),
-          NavigationDestination(icon: Icon(Icons.storefront), label: 'Крамничка'),
-          NavigationDestination(icon: Icon(Icons.extension_rounded), label: 'Ігри'),
-        ],
       ),
     );
   }

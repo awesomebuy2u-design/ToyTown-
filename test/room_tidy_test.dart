@@ -34,6 +34,8 @@ void main() {
     );
     await tester.pumpWidget(app);
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('world-open-games')));
+    await tester.pumpAndSettle();
     final journal = find.byKey(const ValueKey('world-open-quests'));
     if (journal.evaluate().isEmpty) {
       await tester.scrollUntilVisible(journal, 140,
