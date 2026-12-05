@@ -75,6 +75,16 @@ class ShopJournal extends StatelessWidget {
             Text('Виконано: $done із 3',
                 key: const ValueKey('shop-journal-count')),
             const SizedBox(height: 12),
+            if (done == ShopGoal.values.length)
+              const Card(
+                color: Color(0xffffe7a5),
+                child: ListTile(
+                  leading: Icon(Icons.emoji_events_rounded,
+                      color: Color(0xff855216)),
+                  title: Text('Майстер крамнички'),
+                  subtitle: Text('Усі три цілі виконано!'),
+                ),
+              ),
             for (final goal in ShopGoal.values)
               Card(
                 margin: const EdgeInsets.only(bottom: 8),
@@ -121,16 +131,6 @@ class ShopJournal extends StatelessWidget {
                         ),
                     ],
                   ),
-                ),
-              ),
-            if (done == ShopGoal.values.length)
-              const Card(
-                color: Color(0xffffe7a5),
-                child: ListTile(
-                  leading: Icon(Icons.emoji_events_rounded,
-                      color: Color(0xff855216)),
-                  title: Text('Майстер крамнички'),
-                  subtitle: Text('Усі три цілі виконано!'),
                 ),
               ),
             const SizedBox(height: 8),
