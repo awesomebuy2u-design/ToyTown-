@@ -135,6 +135,9 @@ void main() {
     expect(saved['visits'], 3);
     expect(saved['bench'], {'care': 2, 'paint': 'honey', 'shelf': 0});
 
+    tester.state<ScrollableState>(find.byType(Scrollable).first)
+        .position.jumpTo(0);
+    await tester.pumpAndSettle();
     await tap(tester, 'shop-mode-listings');
     expect(trophy, findsNothing);
     await tap(tester, 'shop-mode-play');
