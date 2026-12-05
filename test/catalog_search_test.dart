@@ -142,7 +142,11 @@ void main() {
     expect(result.hitTestable(), findsOneWidget);
     expect(find.byKey(const ValueKey('sale-train')), findsNothing);
     expect(find.byKey(const ValueKey('other-swap')), findsNothing);
-    await tester.tap(result);
+    final details = find.descendant(
+        of: result, matching: find.text('Переглянути оголошення'));
+    await tester.ensureVisible(details);
+    await tester.pumpAndSettle();
+    await tester.tap(details);
     await tester.pumpAndSettle();
     expect(find.byType(ListingDetails), findsOneWidget);
     expect(
