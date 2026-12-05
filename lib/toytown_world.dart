@@ -53,12 +53,19 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
   int tab = 0, stars = 0, careCount = 0;
   int? lastCareDay;
   bool decorated = false, flowers = false, awning = false;
-  String petKind = 'dog', petName = 'Дружок', petOutfit = 'none';
+  String _basePetKind = 'dog', petName = 'Дружок', petOutfit = 'none';
+  String? _localCapybaraFamily;
+  bool _localCapybara = false;
+  static const _capybara = 'capybara';
+  String get petKind => _localCapybara && _localCapybaraFamily == familyId
+      ? _capybara : _basePetKind;
+  static String _capybaraKey(String? user, String? family) =>
+      'toytown.pet.capybara.v1.${user ?? 'guest'}.${family ?? 'device'}';
   bool petHat = false, petBow = false;
   Map<String, PetLook> deviceLooks = {};
   Map<String, Map<int, PetLook>> savedLooks = {};
   static const savedLookSlots = 4;
-  static const petKinds = ['dog', 'cat', 'bunny'];
+  static const petKinds = ['dog', 'cat', 'bunny', _capybara];
   static String savedLooksKey(String? user) => 'toytown.wardrobe.saved.v1.${user ?? "guest"}';
 
   static String wardrobeKey(String? user) => 'toytown.wardrobe.v2.${user ?? "guest"}';
@@ -157,7 +164,8 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     lastCareDay = (data['lastCareDay'] as num?)?.toInt();
     decorated = data['decorated'] == true;
     flowers = data['flowers'] == true; awning = data['awning'] == true;
-    petKind = data['petKind'] as String? ?? 'dog';
+    final kind = data['petKind'];
+    _basePetKind = kind is String && petKinds.contains(kind) ? kind : 'dog';
     petName = data['petName'] as String? ?? 'Дружок';
     petHat = data['petHat'] == true; petBow = data['petBow'] == true;
     petOutfit = data['petOutfit'] as String? ?? 'none';
@@ -180,7 +188,8 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
       stars = 0; careCount = 0; lastCareDay = null; decorated = false;
       familyId = null; cloudStored = false;
       dailyTasks = {}; guestTaskDay = null; shopTheme = 'mint'; shopFront = 'classic'; lastActivity = 'stroke'; reaction = 0;
-      flowers = false; awning = false; petKind = 'dog'; petName = 'Дружок'; petHat = false; petBow = false; petOutfit = 'none';
+      flowers = false; awning = false; _basePetKind = 'dog';
+      _localCapybara = false; _localCapybaraFamily = null; petName = 'Дружок'; petHat = false; petBow = false; petOutfit = 'none';
     });
     try {
       Map<String, dynamic> data;
@@ -198,6 +207,15 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
       } else {
         final raw = await storage.getString(await guestKey());
         data = raw == null ? <String, dynamic>{} : Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      }
+      final preferenceFamily = data['familyId'] as String?;
+      var capybara = false;
+      try {
+        if (user == null || preferenceFamily != null) {
+          capybara = await storage.getBool(_capybaraKey(user, preferenceFamily)) ?? false;
+        }
+      } catch (_) {
+        // The server's pet and progress are still usable.
       }
       final looks = <String, PetLook>{};
       try {
@@ -234,6 +252,8 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
       if (!current(ticket, user)) return;
       setState(() {
         applyProgress(data);
+        _localCapybara = capybara;
+        _localCapybaraFamily = preferenceFamily;
         deviceLooks = looks;
         savedLooks = favorites;
         legacyProgress = local;
@@ -345,6 +365,16 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     final target = familyId;
     setState(() { saving = true; error = null; });
     try {
+      // Keep the new species device-local until older clients and the server
+      // can read it. Do not overwrite the family's synchronized pet.
+      if (choice == 'pet' && value == _capybara) {
+        await storage.setBool(_capybaraKey(user, target), true);
+        if (current(ticket, user)) setState(() {
+          _localCapybara = true;
+          _localCapybaraFamily = target;
+        });
+        return;
+      }
       final Map<String, dynamic> data;
       if (user == null) {
         final saved = await saveGuestProgress(ticket, {choice == 'pet' ? 'petKind' : 'petName': value});
@@ -355,7 +385,17 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
           'target_family': target, 'choice': choice, 'value': value,
         }));
       }
-      if (current(ticket, user)) setState(() => applyProgress(data));
+      if (choice == 'pet' && _localCapybara && _localCapybaraFamily == target) {
+        await storage.setBool(_capybaraKey(user, target), false);
+        if (!current(ticket, user)) return;
+        setState(() {
+          _localCapybara = false;
+          _localCapybaraFamily = null;
+          applyProgress(data);
+        });
+      } else if (current(ticket, user)) {
+        setState(() => applyProgress(data));
+      }
     } catch (_) {
       if (current(ticket, user)) setState(() => error = user == null
         ? 'Не вдалося зберегти вибір на пристрої. Спробуйте ще раз.'
@@ -761,14 +801,15 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     if (mounted) setState(() => shelfRefresh++);
   }
 
-  PetPortrait questPet(bool medal, {Key? key}) => PetPortrait(
+  PetPortrait questPet(bool medal, {Key? key, bool grounded = true}) => PetPortrait(
+    grounded: grounded,
     key: key, kind: petKind, outfit: look.$1.name,
     hat: look.$2 == PetHeadwear.bucket, bow: look.$3 == PetNeckwear.bow,
     headwear: look.$2, neckwear: look.$3, medal: medal,
   );
 
   void openShopAdventure() {
-    final hero = questPet(quests.medalEquipped);
+    final hero = questPet(quests.medalEquipped, grounded: false);
     final name = petName;
     final scope = accountId ?? 'guest';
     final client = widget.client;
@@ -824,7 +865,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
 
   void openPlayroom() => Navigator.of(context).push<void>(MaterialPageRoute(
     builder: (_) => PlayroomScreen(
-      pet: questPet(quests.medalEquipped),
+      pet: questPet(quests.medalEquipped, grounded: false),
       onPlayWithToy: () => quests.complete(TownQuest.playroom),
       onTidyComplete: () => quests.complete(TownQuest.tidy),
     ),
@@ -856,7 +897,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
           case TownQuest.tidy:
             Navigator.of(context).push<void>(MaterialPageRoute(
               builder: (_) => PlayroomScreen.tidy(
-                pet: questPet(quests.medalEquipped),
+                pet: questPet(quests.medalEquipped, grounded: false),
                 onTidyComplete: () => quests.complete(TownQuest.tidy),
               ),
             ));
@@ -995,7 +1036,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
                 if (widget.openDecorPacks != null)
                   TownHomeLink(key: const ValueKey('world-decor-packs'), title: 'Набори декору',
                     icon: Icons.palette_outlined, tint: const Color(0xffead9f6),
-                    onTap: () => widget.openDecorPacks!(questPet(quests.medalEquipped))),
+                    onTap: () => widget.openDecorPacks!(questPet(quests.medalEquipped, grounded: false))),
               ],
             ),
             if (!online) const Text('Гостьовий прогрес зберігається лише на цьому пристрої.'),
@@ -1005,10 +1046,12 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
             const SizedBox(height:12),
             Text(petName, style: Theme.of(context).textTheme.headlineSmall),
             Wrap(spacing: 8, children: [
-              for (final option in const [('dog', '🐶 Песик'), ('cat', '🐱 Котик'), ('bunny', '🐰 Зайчик')])
+              for (final option in const [('dog', '🐶 Песик'), ('cat', '🐱 Котик'), ('bunny', '🐰 Зайчик'), (_capybara, 'Капібара')])
                 ChoiceChip(label: Text(option.$2), selected: petKind == option.$1,
                   onSelected: canCustomizePet ? (_) => customize('pet', option.$1) : null),
             ]),
+            if (online && petKind == _capybara)
+              const Text('Капібара обрана на цьому пристрої.'),
             TextButton.icon(onPressed: canCustomizePet ? renamePet : null,
               icon: const Icon(Icons.edit_outlined), label: const Text('Змінити ім’я')),
             Text('Оформлення кімнати', style: Theme.of(context).textTheme.titleMedium),

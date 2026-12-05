@@ -11,7 +11,7 @@ import 'dimensional_toy.dart';
 import 'shop_room_layout.dart';
 import 'shop_journal.dart';
 import 'shop_trophy.dart';
-import 'world_art.dart' show PetPortrait;
+import 'world_art.dart' show PetFloorContact, PetPortrait;
 
 const _toys = [
   (label: 'Ведмедик', icon: Icons.cruelty_free_rounded, color: Color(0xffbd774c)),
@@ -765,17 +765,27 @@ class _ShopAdventureState extends State<ShopAdventure>
             ? Offset.lerp(_from, _to, Curves.easeInOut.transform(_walk.value))!
             : _feet;
           final hop = moving ? math.sin(_walk.value * math.pi * 8).abs() * .018 : 0.0;
-          final heroWidth = viewport * .27 / width;
-          return at(feet.dx - heroWidth / 2, feet.dy - .24 - hop, heroWidth, .25,
-            IgnorePointer(child: Stack(fit: StackFit.expand, children: [
-              Transform.flip(flipX: _facingLeft, child: widget.hero),
-              if ((_carry ?? _guestCarry) case final toy?)
-                Align(alignment: const Alignment(.79, .60),
-                  child: _toy(toy, viewport * .105)),
-              if (_carryTrain)
-                Align(alignment: const Alignment(.79, .60),
-                  child: _train(viewport * .125)),
-            ])));
+          final depth = ((feet.dy - .73) / .21).clamp(0.0, 1.0);
+          final scale = .86 + depth * .14;
+          final heroWidth = viewport * .27 * scale / width;
+          final heroHeight = .25 * scale;
+          return Positioned.fill(child: IgnorePointer(child: Stack(children: [
+            if (widget.hero case PetPortrait(grounded: false))
+              at(feet.dx - heroWidth * .32, feet.dy - heroHeight * .06,
+                heroWidth * .64, heroHeight * .13,
+                PetFloorContact(airborne: hop / .018,
+                  tint: const Color(0xff583a40))),
+            at(feet.dx - heroWidth / 2, feet.dy - heroHeight * .94 - hop,
+              heroWidth, heroHeight, Stack(fit: StackFit.expand, children: [
+                Transform.flip(flipX: _facingLeft, child: widget.hero),
+                if ((_carry ?? _guestCarry) case final toy?)
+                  Align(alignment: const Alignment(.79, .60),
+                    child: _toy(toy, viewport * .105)),
+                if (_carryTrain)
+                  Align(alignment: const Alignment(.79, .60),
+                    child: _train(viewport * .125)),
+              ])),
+          ])));
         }),
       ]),
     );
