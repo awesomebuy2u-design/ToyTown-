@@ -43,6 +43,8 @@ enum _RoomToy {
   final Color colour;
 }
 
+typedef _PlayTarget = ({_RoomToy toy, Offset at});
+
 enum _Flower {
   daisy('Ромашка', Color(0xFFFFFFFF)),
   poppy('Мак', Color(0xFFEC665B)),
@@ -116,6 +118,9 @@ class _PlayroomScreenState extends State<PlayroomScreen>
   late final AnimationController _roomWalk;
   Offset? _walkFrom, _walkTo, _stepMarker;
   bool _facesLeft = false;
+  _PlayTarget? _playDestination;
+  _RoomToy? _reactingToy;
+  int _toyReaction = 0;
 
   Offset get _playPetPosition {
     final dest = _walkTo;
@@ -131,36 +136,91 @@ class _PlayroomScreenState extends State<PlayroomScreen>
     _walkTo = null;
     _stepMarker = null;
     _facesLeft = false;
+    _playDestination = null;
+    _reactingToy = null;
   }
+
+  double _roomWalkPad(Size size) =>
+      ((roomPetSize / 2 + 3) / size.width).clamp(.10, .36).toDouble();
 
   void _walkToFloor(Offset local, Size size) {
     // The selected point is the paws' destination, not the sprite's center.
     if (local.dy < size.height * .60) return;
-    final origin = _playPetPosition;
-    final pad = ((roomPetSize / 2 + 3) / size.width).clamp(.10, .36).toDouble();
+    final pad = _roomWalkPad(size);
     final to = Offset(
       bounded(local.dx / size.width, pad, 1 - pad),
       bounded((local.dy - roomPetSize * .43) / size.height, .56, .86),
     );
+    _startRoomWalk(to, size);
+  }
+
+  void _startRoomWalk(Offset to, Size size, {_PlayTarget? playTarget}) {
+    final origin = _playPetPosition;
     final distance = (to - origin).distance;
-    if (distance < .035) return;
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    if (distance < .035 && playTarget == null && _playDestination == null) return;
+    final animated = distance >= .035 && !MediaQuery.disableAnimationsOf(context);
+    _roomWalk.stop();
     setState(() {
       _walkFrom = origin;
       _walkTo = to;
-      _stepMarker = reduce ? null : to.translate(0, roomPetSize * .43 / size.height);
+      _stepMarker = animated ? to.translate(0, roomPetSize * .43 / size.height) : null;
+      _playDestination = animated ? playTarget : null;
+      _reactingToy = null;
       if ((to.dx - origin.dx).abs() > .018) _facesLeft = to.dx < origin.dx;
       petHops = 0;
       toyNearPet = null;
       tendingPlant = false;
-      playMessage = null;
-      _roomWalk.duration = Duration(milliseconds: (235 + distance * 920).round());
-      if (reduce) {
-        _roomWalk.value = 1;
-      } else {
-        _roomWalk.forward(from: 0);
-      }
+      playMessage = animated && playTarget != null
+          ? 'Улюбленець іде до іграшки…' : null;
     });
+    if (animated) {
+      _roomWalk.duration = Duration(milliseconds: (235 + distance * 920).round());
+      _roomWalk.forward(from: 0);
+    } else {
+      _roomWalk.value = 1;
+      if (playTarget != null) _playAtToy(playTarget);
+    }
+  }
+
+  void _walkToToy(_RoomToy item) {
+    if (!playing || _playDestination != null) return;
+    final at = floorToys[item];
+    final box = stage.currentContext?.findRenderObject() as RenderBox?;
+    if (at == null || box == null || box.size.isEmpty) return;
+    final size = box.size;
+    final pad = _roomWalkPad(size);
+    final step = (roomPetSize * .32 + toySize * .29) / size.width;
+    final onLeft = at.dx - step >= pad;
+    final onRight = at.dx + step <= 1 - pad;
+    final left = onLeft && (!onRight || _playPetPosition.dx <= at.dx);
+    final to = Offset(
+      bounded(at.dx + (left ? -step : step), pad, 1 - pad),
+      bounded(at.dy - roomPetSize * .22 / size.height, .56, .86),
+    );
+    _startRoomWalk(to, size, playTarget: (toy: item, at: at));
+  }
+
+  void _finishRoomWalk(AnimationStatus status) {
+    final target = _playDestination;
+    if (status != AnimationStatus.completed || target == null || !mounted) return;
+    _playAtToy(target);
+  }
+
+  void _playAtToy(_PlayTarget target) {
+    final stillHere = playing && floorToys[target.toy] == target.at;
+    setState(() {
+      _playDestination = null;
+      if (!stillHere) {
+        playMessage = null;
+        return;
+      }
+      _facesLeft = target.at.dx < _playPetPosition.dx;
+      _reactingToy = target.toy;
+      _toyReaction++;
+      petHops++;
+      playMessage = 'Улюбленець грається з іграшкою!';
+    });
+    if (stillHere) widget.onPlayWithToy?.call();
   }
 
   final floorToys = <_RoomToy, Offset>{};
@@ -226,7 +286,7 @@ class _PlayroomScreenState extends State<PlayroomScreen>
   @override
   void initState() {
     super.initState();
-    _roomWalk = AnimationController(vsync: this);
+    _roomWalk = AnimationController(vsync: this)..addStatusListener(_finishRoomWalk);
     if (isTidy) tidyToys.shuffle();
     fittingPack = widget.initialPack;
     fittingEvening = widget.startsEvening;
@@ -368,6 +428,8 @@ class _PlayroomScreenState extends State<PlayroomScreen>
       place(item, position);
     } else if (item is _RoomToy && floorToys.containsKey(item)) {
       setState(() {
+        if (_playDestination?.toy == item) _playDestination = null;
+        if (_reactingToy == item) _reactingToy = null;
         floorToys[item] = floorPosition(position.dx, position.dy);
         if (toyNearPet == item) toyNearPet = null;
         selectedToy = null;
@@ -386,10 +448,12 @@ class _PlayroomScreenState extends State<PlayroomScreen>
       orElse: () => spots[item.index],
     );
     setState(() {
+      _playDestination = null;
+      _reactingToy = null;
       floorToys[item] = position;
       activeToy = item;
       toyNearPet = null;
-      playMessage = 'Перетягни іграшку або підкоти її до улюбленця.';
+      playMessage = 'Натисни «Пограти разом», щоб улюбленець підійшов.';
     });
     save();
   }
@@ -397,6 +461,8 @@ class _PlayroomScreenState extends State<PlayroomScreen>
   void putAway(_RoomToy item) {
     if (!floorToys.containsKey(item)) return;
     setState(() {
+      if (_playDestination?.toy == item) _playDestination = null;
+      if (_reactingToy == item) _reactingToy = null;
       floorToys.remove(item);
       if (activeToy == item)
         activeToy = floorToys.isEmpty ? null : floorToys.keys.first;
@@ -598,6 +664,8 @@ class _PlayroomScreenState extends State<PlayroomScreen>
   void moveToy(_RoomToy item) {
     final goingToPet = toyNearPet != item;
     setState(() {
+      _playDestination = null;
+      _reactingToy = null;
       activeToy = item;
       toyNearPet = goingToPet ? item : null;
       if (goingToPet) petHops++;
@@ -608,7 +676,7 @@ class _PlayroomScreenState extends State<PlayroomScreen>
     if (goingToPet) widget.onPlayWithToy?.call();
   }
 
-  Widget toySprite(_RoomToy item, {bool marked = false}) => SizedBox.square(
+  Widget toySprite(_RoomToy item, {bool marked = false, bool reacting = false}) => SizedBox.square(
     dimension: toySize,
     child: DecoratedBox(
       decoration: BoxDecoration(
@@ -620,7 +688,12 @@ class _PlayroomScreenState extends State<PlayroomScreen>
       ),
       child: Padding(
         padding: const EdgeInsets.all(3),
-        child: DimensionalToy(icon: item.icon, color: item.colour),
+        child: DimensionalToy(
+          key: reacting ? ValueKey('playroom-toy-reaction-$_toyReaction') : null,
+          icon: item.icon,
+          color: item.colour,
+          animated: reacting,
+        ),
       ),
     ),
   );
@@ -690,7 +763,8 @@ class _PlayroomScreenState extends State<PlayroomScreen>
                       });
                     }
                   },
-                  child: toySprite(item, marked: selectedHere),
+                  child: toySprite(item, marked: selectedHere,
+                    reacting: playing && _reactingToy == item),
                 ),
               ),
             ),
@@ -1079,6 +1153,17 @@ class _PlayroomScreenState extends State<PlayroomScreen>
                               : 'Торкнися іграшки, щоб підкотити її до улюбленця, або перетягни по підлозі.'),
                     ),
                   ),
+                  if (floorToys.isNotEmpty)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: FilledButton.tonalIcon(
+                        key: const ValueKey('playroom-play-together'),
+                        onPressed: _playDestination != null
+                            ? null : () => _walkToToy(activeToy ?? floorToys.keys.first),
+                        icon: const Icon(Icons.pets_rounded),
+                        label: const Text('Пограти разом'),
+                      ),
+                    ),
                   if (tendingPlant && watering == 3)
                     Align(
                       alignment: Alignment.centerLeft,
