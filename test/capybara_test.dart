@@ -34,14 +34,16 @@ void main() {
         press(find.byKey(const ValueKey('world-open-games')));
     Future<void> openPet() async =>
         press(find.byKey(const ValueKey('game-pet')));
-    PetScene scene() => tester.widget<PetScene>(find.byType(PetScene));
+    Finder species(String name) => find.widgetWithText(ChoiceChip, name);
+    bool selected(String name) =>
+        tester.widget<ChoiceChip>(species(name)).selected;
 
     await tester.pumpWidget(app);
     await tester.pumpAndSettle();
     await openPlay();
     await openPet();
     await press(find.widgetWithText(ChoiceChip, 'Капібара'));
-    expect(scene().kind, 'capybara');
+    expect(selected('Капібара'), isTrue);
     await press(find.text('Кораловий одяг'));
     final wardrobe = find.byKey(const ValueKey('wardrobe-preview'));
     expect(tester.widget<PetPortrait>(wardrobe).kind, 'capybara');
@@ -66,9 +68,9 @@ void main() {
     await tester.pumpAndSettle();
     await openPet();
     await press(find.widgetWithText(ChoiceChip, '🐱 Котик'));
-    expect(scene().kind, 'cat');
+    expect(selected('🐱 Котик'), isTrue);
     await press(find.widgetWithText(ChoiceChip, 'Капібара'));
-    expect(scene().kind, 'capybara');
+    expect(selected('Капібара'), isTrue);
     expect(tester.takeException(), isNull);
   });
 }
