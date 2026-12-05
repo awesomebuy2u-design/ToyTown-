@@ -373,11 +373,23 @@ class CatalogScreen extends StatefulWidget {
   State<CatalogScreen> createState() => _CatalogScreenState();
 }
 
+enum _CatalogDeal {
+  all('Усі', null),
+  swap('Обмін', 'exchange'),
+  gift('Дарування', 'gift'),
+  sale('Продаж', 'sale');
+
+  const _CatalogDeal(this.label, this.dealType);
+  final String label;
+  final String? dealType;
+}
+
 class _CatalogScreenState extends State<CatalogScreen> {
   late Future<List<Listing>> future;
   final search = TextEditingController();
   String category = 'Усі категорії';
-  late String deal = widget.exchangeFirst ? 'Обмін' : 'Усі формати';
+  late _CatalogDeal deal =
+      widget.exchangeFirst ? _CatalogDeal.swap : _CatalogDeal.all;
   bool sortByPrice = false;
 
   String searchable(String value) => value
@@ -390,11 +402,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
     search.clear();
     setState(() {
       category = 'Усі категорії';
-      deal = 'Усі формати';
+      deal = _CatalogDeal.all;
       sortByPrice = false;
     });
   }
-
 
   @override
   void initState() {
@@ -402,7 +413,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
     future = load();
   }
 
-  Future<List<Listing>> load() => widget.loadListings?.call() ?? fetchListings(context);
+  Future<List<Listing>> load() =>
+      widget.loadListings?.call() ?? fetchListings(context);
 
   Future<void> refresh() async {
     final updated = load();
@@ -441,146 +453,236 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   @override
   Widget build(BuildContext context) => FutureBuilder<List<Listing>>(
-    future: future,
-    builder: (context, snap) {
-      if (snap.hasError) {
-        return Center(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Text('Не вдалося завантажити оголошення.', textAlign: TextAlign.center),
-              TextButton.icon(
-                onPressed: refresh,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Спробувати ще раз'),
+        future: future,
+        builder: (context, snap) {
+          if (snap.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Text('Не вдалося завантажити оголошення.',
+                      textAlign: TextAlign.center),
+                  TextButton.icon(
+                    onPressed: refresh,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Спробувати ще раз'),
+                  ),
+                ]),
               ),
-            ]),
-          ),
-        );
-      }
-      if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-      final term = searchable(search.text);
-      final words = term.isEmpty ? const <String>[] : term.split(' ');
-      final city = widget.city;
-      final cityFilter = city == null ? null : normalizeSettlement(city);
-      final hasFilters = search.text.isNotEmpty || category != 'Усі категорії' ||
-          deal != 'Усі формати' || sortByPrice;
-      final matches = snap.data!.where((item) {
-        final matchesCity = cityFilter == null || normalizeSettlement(item.city) == cityFilter;
-        final matchesCategory = category == 'Усі категорії' || item.category == category;
-        final matchesDeal = deal == 'Усі формати' ||
-          (deal == 'Дарування' && item.dealType == 'gift') ||
-          (deal == 'Обмін' && item.dealType == 'exchange') ||
-          (deal == 'Продаж' && item.dealType == 'sale');
-        if (!matchesCity || !matchesCategory || !matchesDeal) return false;
-        if (words.isEmpty) return true;
-        final text = searchable([
-          item.title, item.description, if (cityFilter == null) item.city,
-          item.category,
-        ].join(' '));
-        return words.every(text.contains);
-      }).toList();
-      final items = sortByPrice ? cheapestFirst(matches) : matches;
-      return Column(children: [
-        Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 8), child: Column(children: [
-          TextField(controller: search, onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(prefixIcon: const Icon(Icons.search),
-              hintText: city == null ? 'Пошук іграшок або міста' : 'Пошук іграшок', border: const OutlineInputBorder(),
-              suffixIcon: search.text.isEmpty ? null : IconButton(
-                icon: const Icon(Icons.clear), onPressed: () { search.clear(); setState(() {}); })),),
-          const SizedBox(height: 8),
-          if (city == null)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Wrap(spacing: 4, children: [
-                TextButton.icon(
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                    builder: (_) => Scaffold(
-                      appBar: AppBar(title: const Text('Мапа України')),
-                      body: MapScreen(readOnly: widget.readOnly),
+            );
+          }
+          if (!snap.hasData)
+            return const Center(child: CircularProgressIndicator());
+          final term = searchable(search.text);
+          final words = term.isEmpty ? const <String>[] : term.split(' ');
+          final city = widget.city;
+          final cityFilter = city == null ? null : normalizeSettlement(city);
+          final hasFilters = search.text.isNotEmpty ||
+              category != 'Усі категорії' ||
+              deal != _CatalogDeal.all ||
+              sortByPrice;
+          final matches = snap.data!.where((item) {
+            final matchesCity = cityFilter == null ||
+                normalizeSettlement(item.city) == cityFilter;
+            final matchesCategory =
+                category == 'Усі категорії' || item.category == category;
+            final matchesDeal =
+                deal.dealType == null || item.dealType == deal.dealType;
+            if (!matchesCity || !matchesCategory || !matchesDeal) return false;
+            if (words.isEmpty) return true;
+            final text = searchable([
+              item.title,
+              item.description,
+              if (cityFilter == null) item.city,
+              item.category,
+            ].join(' '));
+            return words.every(text.contains);
+          }).toList();
+          final items = sortByPrice ? cheapestFirst(matches) : matches;
+          return RefreshIndicator(
+            onRefresh: refresh,
+            child: CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              slivers: [
+                SliverToBoxAdapter(
+                    child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextField(
+                          controller: search,
+                          onChanged: (_) => setState(() {}),
+                          decoration: InputDecoration(
+                              prefixIcon: const Icon(Icons.search),
+                              hintText: city == null
+                                  ? 'Пошук іграшок або міста'
+                                  : 'Пошук іграшок',
+                              border: const OutlineInputBorder(),
+                              suffixIcon: search.text.isEmpty
+                                  ? null
+                                  : IconButton(
+                                      icon: const Icon(Icons.clear),
+                                      onPressed: () {
+                                        search.clear();
+                                        setState(() {});
+                                      })),
+                        ),
+                        const SizedBox(height: 8),
+                        Semantics(
+                          container: true,
+                          label: 'Формат оголошень',
+                          child: Wrap(spacing: 6, runSpacing: 2, children: [
+                            for (final option in _CatalogDeal.values)
+                              ChoiceChip(
+                                key: ValueKey('catalog-deal-${option.name}'),
+                                label: Text(option.label),
+                                selected: deal == option,
+                                onSelected: (selected) => setState(() {
+                                  deal = selected ? option : _CatalogDeal.all;
+                                }),
+                              ),
+                          ]),
+                        ),
+                        if (city == null)
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: Wrap(spacing: 4, children: [
+                              TextButton.icon(
+                                onPressed: () => Navigator.of(context)
+                                    .push(MaterialPageRoute<void>(
+                                  builder: (_) => Scaffold(
+                                    appBar: AppBar(
+                                        title: const Text('Мапа України')),
+                                    body: MapScreen(readOnly: widget.readOnly),
+                                  ),
+                                )),
+                                icon: const Icon(Icons.map_outlined),
+                                label: const Text('Мапа'),
+                              ),
+                              TextButton.icon(
+                                onPressed: () => Navigator.of(context)
+                                    .push(MaterialPageRoute<void>(
+                                  builder: (_) => FamilyShopsScreen(
+                                    repository:
+                                        SupabaseFamilyShopsRepository(db!),
+                                    detailsBuilder: (item) => ListingDetails(
+                                        item: item,
+                                        canContact: !widget.readOnly,
+                                        readOnly: widget.readOnly,
+                                        showComparison: true,
+                                        requestGuardianContact:
+                                            widget.requestGuardianContact),
+                                    listingBuilder: (item) => ListingCard(
+                                        item: item,
+                                        readOnly: widget.readOnly,
+                                        requestGuardianContact:
+                                            widget.requestGuardianContact),
+                                  ),
+                                )),
+                                icon: const Icon(Icons.holiday_village_rounded),
+                                label: const Text('Крамнички родин'),
+                              ),
+                              if (!widget.readOnly) ...[
+                                TextButton.icon(
+                                  onPressed: () => Navigator.of(context)
+                                      .push(MaterialPageRoute<void>(
+                                    builder: (_) => PartnerOffersScreen(
+                                        client: apiFor(context)),
+                                  )),
+                                  icon: const Icon(Icons.shopping_bag_outlined),
+                                  label: const Text('Партнерські магазини'),
+                                ),
+                                TextButton.icon(
+                                  onPressed: () => Navigator.of(context)
+                                      .push(MaterialPageRoute<void>(
+                                    builder: (_) => const SavedListingsScreen(),
+                                  )),
+                                  icon: const Icon(Icons.bookmark_outline),
+                                  label: const Text('Збережені оголошення'),
+                                ),
+                              ],
+                            ]),
+                          ),
+                        DropdownButtonFormField<String>(
+                          isExpanded: true,
+                          key: ValueKey(category),
+                          initialValue: category,
+                          decoration: const InputDecoration(
+                              labelText: 'Категорія',
+                              border: OutlineInputBorder(),
+                              contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 8)),
+                          items: ['Усі категорії', ...toyCategories]
+                              .map((v) => DropdownMenuItem(
+                                  value: v,
+                                  child:
+                                      Text(v, overflow: TextOverflow.ellipsis)))
+                              .toList(),
+                          onChanged: (v) =>
+                              setState(() => category = v ?? 'Усі категорії'),
+                        ),
+                        Row(children: [
+                          Expanded(
+                              child: Text('Знайдено: ${items.length}',
+                                  style:
+                                      Theme.of(context).textTheme.bodySmall)),
+                          if (hasFilters)
+                            TextButton(
+                                onPressed: resetFilters,
+                                child: const Text('Скинути')),
+                          PopupMenuButton<bool>(
+                            tooltip: 'Сортування оголошень',
+                            icon: const Icon(Icons.sort),
+                            initialValue: sortByPrice,
+                            onSelected: (value) =>
+                                setState(() => sortByPrice = value),
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(
+                                  value: false, child: Text('Найновіші')),
+                              PopupMenuItem(
+                                  value: true, child: Text('Спочатку дешевші')),
+                            ],
+                          ),
+                        ]),
+                      ]),
+                )),
+                if (items.isEmpty)
+                  SliverToBoxAdapter(
+                      child: Padding(
+                    padding: const EdgeInsets.only(top: 54),
+                    child: EmptyState(
+                      icon: Icons.search_off,
+                      title: 'Нічого не знайдено',
+                      subtitle: city != null &&
+                              term.isEmpty &&
+                              category == 'Усі категорії' &&
+                              deal == _CatalogDeal.all
+                          ? 'Для цього міста поки немає опублікованих оголошень.'
+                          : 'Змініть пошуковий запит або фільтри.',
                     ),
-                  )),
-                  icon: const Icon(Icons.map_outlined),
-                  label: const Text('Мапа'),
-                ),
-                TextButton.icon(
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                    builder: (_) => FamilyShopsScreen(
-                      repository: SupabaseFamilyShopsRepository(db!),
-                      detailsBuilder: (item) => ListingDetails(item: item,
-                        canContact: !widget.readOnly, readOnly: widget.readOnly, showComparison: true,
-                        requestGuardianContact: widget.requestGuardianContact),
-                      listingBuilder: (item) => ListingCard(item: item, readOnly: widget.readOnly,
-                        requestGuardianContact: widget.requestGuardianContact),
+                  ))
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                    sliver: SliverList.separated(
+                      itemCount: items.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 4),
+                      itemBuilder: (_, i) => ListingCard(
+                        key: ValueKey(items[i].id),
+                        item: items[i],
+                        readOnly: widget.readOnly,
+                        onChanged: refresh,
+                        requestGuardianContact: widget.requestGuardianContact,
+                      ),
                     ),
-                  )),
-                  icon: const Icon(Icons.holiday_village_rounded),
-                  label: const Text('Крамнички родин'),
-                ),
-                if (!widget.readOnly) ...[
-                  TextButton.icon(
-                    onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                      builder: (_) => PartnerOffersScreen(client: apiFor(context)),
-                    )),
-                    icon: const Icon(Icons.shopping_bag_outlined),
-                    label: const Text('Партнерські магазини'),
                   ),
-                  TextButton.icon(
-                    onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                      builder: (_) => const SavedListingsScreen(),
-                    )),
-                    icon: const Icon(Icons.bookmark_outline),
-                    label: const Text('Збережені оголошення'),
-                  ),
-                ],
-              ]),
-            ),
-          Row(children: [
-            Expanded(child: DropdownButtonFormField<String>(isExpanded: true, key: ValueKey(category), initialValue: category,
-              decoration: const InputDecoration(labelText: 'Категорія', border: OutlineInputBorder(), contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8)),
-              items: ['Усі категорії', ...toyCategories].map((v) => DropdownMenuItem(value: v, child: Text(v, overflow: TextOverflow.ellipsis))).toList(),
-              onChanged: (v) => setState(() => category = v ?? 'Усі категорії'))),
-            const SizedBox(width: 8),
-            Expanded(child: DropdownButtonFormField<String>(isExpanded: true, key: ValueKey(deal), initialValue: deal,
-              decoration: const InputDecoration(labelText: 'Формат', border: OutlineInputBorder(), contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8)),
-              items: ['Усі формати','Дарування','Обмін','Продаж'].map((v) => DropdownMenuItem(value: v, child: Text(v, overflow: TextOverflow.ellipsis))).toList(),
-              onChanged: (v) => setState(() => deal = v ?? 'Усі формати'))),
-          ]),
-          Row(children: [
-            Expanded(child: Text('Знайдено: ${items.length}', style: Theme.of(context).textTheme.bodySmall)),
-            if (hasFilters)
-              TextButton(onPressed: resetFilters, child: const Text('Скинути')),
-            PopupMenuButton<bool>(
-              tooltip: 'Сортування оголошень',
-              icon: const Icon(Icons.sort),
-              initialValue: sortByPrice,
-              onSelected: (value) => setState(() => sortByPrice = value),
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: false, child: Text('Найновіші')),
-                PopupMenuItem(value: true, child: Text('Спочатку дешевші')),
               ],
             ),
-          ]),
-        ])),
-        Expanded(child: RefreshIndicator(onRefresh: refresh, child: items.isEmpty
-          ? ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
-              const SizedBox(height: 70),
-              EmptyState(
-                icon: Icons.search_off,
-                title: 'Нічого не знайдено',
-                subtitle: city != null && term.isEmpty && category == 'Усі категорії' && deal == 'Усі формати'
-                    ? 'Для цього міста поки немає опублікованих оголошень.'
-                    : 'Змініть пошуковий запит або фільтри.',
-              ),
-            ])
-          : ListView.separated(physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 12), itemCount: items.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 4),
-              itemBuilder: (_, i) => ListingCard(key: ValueKey(items[i].id), item: items[i], readOnly: widget.readOnly, onChanged: refresh,
-                requestGuardianContact: widget.requestGuardianContact)))),
-      ]);
-    },
-  );
+          );
+        },
+      );
 }
 
 class MyShopScreen extends StatefulWidget {
