@@ -37,6 +37,8 @@ try {
     'test/sql/handover_visibility.sql',
     'supabase/migrations/20261206113000_parent_inbox_counts.sql',
     'test/sql/parent_inbox_counts.sql',
+    'supabase/migrations/20261206114000_chat_push.sql',
+    'test/sql/chat_push_delivery.sql',
   ]) {
     try {
       const results = await database.exec(await readFile(resolve(root, path), 'utf8'));
