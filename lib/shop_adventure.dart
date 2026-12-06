@@ -25,6 +25,8 @@ const _shopGuests = [
   (name: 'Песик Бублик', kind: 'dog', toy: 1, tint: Color(0xffd1ebdf)),
 ];
 
+const _bundleOrders = [(0, 1), (1, 2), (2, 0)];
+
 enum _TrainPaint {
   mint('М’ятний', Color(0xff5ecbaa)),
   lilac('Бузковий', Color(0xffbe93e1)),
@@ -265,6 +267,57 @@ class _ShopAdventureState extends State<ShopAdventure>
       _save();
     });
   }
+  int _deliveryCount = 0;
+  int _packed = 0;
+  int? _packingToy;
+  bool _packing = false, _wrongBundleToy = false;
+
+  bool get _canPack => _ready && _allGuestsServed && !_workshop &&
+      !_listingRoom && !_carryTrain && _deliveryCount < _bundleOrders.length;
+  bool get _packingOrder => _canPack && _packing;
+
+  void _pausePacking() {
+    _packing = false;
+    _packingToy = null;
+    _packed = 0;
+    _wrongBundleToy = false;
+  }
+
+  int get _orderMask {
+    final (a, b) = _bundleOrders[_deliveryCount];
+    return (1 << a) | (1 << b);
+  }
+
+  void _chooseBundleToy(int index) {
+    if (!_packingOrder || _busy || _packingToy != null) return;
+    final bit = 1 << index;
+    if (_orderMask & bit == 0 || _packed & bit != 0) {
+      setState(() => _wrongBundleToy = true);
+      return;
+    }
+    final shelf = _placements[index];
+    final x = _hallLayout.count == 1 ? _shelfX :
+        .04 + (shelf + .5) * (.70 / _hallLayout.count);
+    _go(Offset(x, .78), () {
+      _packingToy = index;
+      _wrongBundleToy = false;
+    });
+  }
+
+  void _packToy() {
+    final toy = _packingToy;
+    if (toy == null || !_packingOrder || _busy) return;
+    _go(const Offset(.18, .89), () {
+      _packed |= 1 << toy;
+      _packingToy = null;
+      if (_packed == _orderMask) {
+        _deliveryCount++;
+        _packed = 0;
+        if (_deliveryCount == _bundleOrders.length) _pausePacking();
+        _save();
+      }
+    });
+  }
   bool _listingFlow = false;
   bool _showListings = false;
   bool get _canSwitch => widget.onAddListing != null || widget.onPublishLabels != null;
@@ -284,6 +337,7 @@ class _ShopAdventureState extends State<ShopAdventure>
       _showListings = listings;
       _carryTrain = false;
       _pauseVisits();
+      _pausePacking();
     });
     if (listings) _loadInventory();
   }
@@ -346,6 +400,7 @@ class _ShopAdventureState extends State<ShopAdventure>
     if (!_complete || _workshop || _listingRoom) return;
     _go(const Offset(.84, .79), () {
       _pauseVisits();
+      _pausePacking();
       _carryTrain = false;
       _workshop = true;
       _feet = const Offset(.32, .86);
@@ -441,6 +496,10 @@ class _ShopAdventureState extends State<ShopAdventure>
               final visits = savedRooms['visits'];
               _visits = _complete && visits is int
                   ? visits.clamp(0, _shopGuests.length).toInt() : 0;
+              final orders = savedRooms['bundles'];
+              if (_allGuestsServed && orders is int) {
+                _deliveryCount = orders.clamp(0, _bundleOrders.length).toInt();
+              }
               _hallLayout = ShopRoomLayout.fromJson(savedRooms['hall']);
               _workshopLayout = ShopRoomLayout.fromJson(savedRooms['workshop']);
               final bench = savedRooms['bench'];
@@ -489,6 +548,7 @@ class _ShopAdventureState extends State<ShopAdventure>
         'placements': _placements, 'visits': _visits,
         'bench': {'care': _trainCare, 'paint': _trainPaint?.name, 'shelf': _trainShelf},
         if (_trophySpot case final spot?) 'trophy': spot.name,
+        if (_deliveryCount > 0) 'bundles': _deliveryCount,
       }),
     ];
     final previous = _pendingWrites[_key] ?? Future<void>.value();
@@ -564,6 +624,11 @@ class _ShopAdventureState extends State<ShopAdventure>
       return _tryAgain
         ? 'Спробуй іншу іграшку. Гість шукає: $toy.'
         : '${guest.name} шукає: $toy. Знайди іграшку на полиці.';
+    }
+    if (_packingOrder) {
+      if (_packingToy != null) return 'Поклади іграшку в кошик біля підлоги.';
+      return _wrongBundleToy ? 'Поглянь на картку й обери іншу іграшку.'
+          : 'Збери дві іграшки з картки. Порядок не має значення.';
     }
     if (_complete) return _visits == _shopGuests.length
       ? 'Усі троє знайшли іграшки! Майстерня теж відкрита.'
@@ -736,6 +801,24 @@ class _ShopAdventureState extends State<ShopAdventure>
             ),
           ),
         ],
+        if (_packingOrder)
+          at(.035, .77, (viewport * .24) / width, .22,
+            _object('bundle-basket', 'Кошик замовлення, покласти іграшку',
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(19),
+                  gradient: const LinearGradient(colors: [Color(0xffffe2ae), Color(0xffb87948)],
+                    begin: Alignment.topLeft, end: Alignment.bottomRight),
+                  border: Border.all(color: const Color(0xffa06640), width: 2),
+                  boxShadow: const [BoxShadow(color: Color(0x507c4e3f), blurRadius: 7, offset: Offset(0, 4))],
+                ),
+                child: Center(child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (_packed == 0) const Icon(Icons.shopping_basket_outlined, color: Color(0xff723f32)),
+                  for (final i in [0, 1, 2])
+                    if (_packed & (1 << i) != 0) _toy(i, viewport * .095),
+                ])),
+              ),
+              _busy || _packingToy == null ? null : _packToy)),
         if (_welcoming)
           at(.025, .77, (viewport * .25) / width, .225,
             TweenAnimationBuilder<double>(
@@ -778,7 +861,7 @@ class _ShopAdventureState extends State<ShopAdventure>
             at(feet.dx - heroWidth / 2, feet.dy - heroHeight * .94 - hop,
               heroWidth, heroHeight, Stack(fit: StackFit.expand, children: [
                 Transform.flip(flipX: _facingLeft, child: widget.hero),
-                if ((_carry ?? _guestCarry) case final toy?)
+                if ((_carry ?? _guestCarry ?? _packingToy) case final toy?)
                   Align(alignment: const Alignment(.79, .60),
                     child: _toy(toy, viewport * .105)),
                 if (_carryTrain)
@@ -891,15 +974,17 @@ class _ShopAdventureState extends State<ShopAdventure>
                 KeyedSubtree(key: ValueKey((index, _toyPulse)),
                   child: Semantics(
                     label: _toys[index].label,
-                    button: _welcoming && !_busy && _guestCarry == null,
+                    button: !_busy && (_welcoming && _guestCarry == null || _packingOrder && _packingToy == null),
                     child: GestureDetector(
                       key: ValueKey('shop-shelf-toy-$index'),
                       behavior: HitTestBehavior.opaque,
                       onTap: stocking ? null : _welcoming
                         ? _busy || _guestCarry != null ? null : () => _chooseGuestToy(index)
+                        : _packingOrder ? _busy || _packingToy != null
+                          ? null : () => _chooseBundleToy(index)
                         : () => setState(() => _toyPulse++),
                       child: Opacity(
-                        opacity: _guestCarry == index ? .24 : 1,
+                        opacity: _guestCarry == index || _packingToy == index ? .24 : 1,
                         child: _toy(index, math.max(4, math.min(viewport * .11,
                           (box.maxWidth - 12) / objects.length)), animated: true),
                       ),
@@ -960,6 +1045,7 @@ class _ShopAdventureState extends State<ShopAdventure>
         _ShopGuideBanner(
           title: _listingRoom ? 'Справжні іграшки' : _workshop ? 'Майстерня іграшок'
             : _carryTrain ? 'Потяг на вітрину'
+            : _packingOrder ? 'Набір ${_deliveryCount + 1} із ${_bundleOrders.length}'
             : _welcoming ? 'Гість ${_visits + 1} із ${_shopGuests.length}'
             : !_open ? '1 · Відкрий коробку' : _complete ? 'Крамничку відкрито!'
             : '2 · Розклади іграшки',
@@ -980,6 +1066,23 @@ class _ShopAdventureState extends State<ShopAdventure>
               label: Text(_visits == 0 ? 'Запросити гостей' : 'Зустріти наступного гостя'),
             ),
           ),
+        if (_canPack && !_packing)
+          Align(alignment: Alignment.centerLeft, child: FilledButton.tonalIcon(
+            key: const ValueKey('shop-start-bundles'),
+            icon: const Icon(Icons.shopping_basket_rounded),
+            onPressed: _busy ? null : () => setState(() => _packing = true),
+            label: Text(_deliveryCount == 0 ? 'Зібрати набори' : 'Продовжити набори'),
+          )),
+        if (_packingOrder)
+          Wrap(spacing: 6, children: [
+            for (final i in [0, 1, 2])
+              if (_orderMask & (1 << i) != 0)
+                Chip(
+                  key: ValueKey('shop-order-toy-$i'),
+                  avatar: Icon(_packed & (1 << i) != 0 ? Icons.check : _toys[i].icon, size: 17),
+                  label: Text(_toys[i].label),
+                ),
+          ]),
         const SizedBox(height: 12),
         LayoutBuilder(builder: (_, constraints) {
           final width = constraints.maxWidth;
@@ -994,6 +1097,29 @@ class _ShopAdventureState extends State<ShopAdventure>
           );
         }),
         const SizedBox(height: 12),
+        if (_packingOrder && _packingToy == null)
+          Wrap(spacing: 6, children: [
+            for (var i = 0; i < _toys.length; i++)
+              ActionChip(
+                key: ValueKey('shop-bundle-choice-$i'),
+                label: Text(_toys[i].label),
+                onPressed: _busy ? null : () => _chooseBundleToy(i),
+              ),
+          ]),
+        if (_packingOrder && _packingToy != null)
+          Align(alignment: Alignment.centerLeft, child: FilledButton.tonalIcon(
+            key: const ValueKey('shop-pack-bundle-toy'),
+            icon: const Icon(Icons.shopping_basket_outlined),
+            label: const Text('Покласти в кошик'),
+            onPressed: _busy ? null : _packToy,
+          )),
+        if (!_listingRoom && !_workshop && _deliveryCount == _bundleOrders.length)
+          const ListTile(
+            key: ValueKey('shop-bundle-sticker'),
+            leading: Icon(Icons.workspace_premium_rounded, color: Color(0xff795199)),
+            title: Text('Відзнака «Три чудові набори»'),
+            contentPadding: EdgeInsets.zero,
+          ),
         if (_welcoming && _guestCarry == null)
           Wrap(
             spacing: 8,
