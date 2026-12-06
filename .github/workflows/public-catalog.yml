@@ -1,0 +1,22 @@
+name: ToyTown Public Catalog
+on:
+  pull_request:
+    paths:
+      - 'web/catalog/**'
+      - '.github/workflows/public-catalog.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'web/catalog/**'
+      - '.github/workflows/public-catalog.yml'
+permissions:
+  contents: read
+jobs:
+  public-catalog-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test web/catalog/catalog.test.mjs
