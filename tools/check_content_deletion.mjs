@@ -35,6 +35,8 @@ try {
     'supabase/migrations/20261206102000_search_engine_toys.sql',
     'test/sql/search_engine_toys.sql',
     'test/sql/handover_visibility.sql',
+    'supabase/migrations/20261206113000_parent_inbox_counts.sql',
+    'test/sql/parent_inbox_counts.sql',
   ]) {
     try {
       const results = await database.exec(await readFile(resolve(root, path), 'utf8'));
