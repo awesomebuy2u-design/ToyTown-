@@ -34,6 +34,7 @@ try {
     'test/sql/guardian_marketplace.sql',
     'supabase/migrations/20261206102000_search_engine_toys.sql',
     'test/sql/search_engine_toys.sql',
+    'test/sql/handover_visibility.sql',
   ]) {
     try {
       const results = await database.exec(await readFile(resolve(root, path), 'utf8'));

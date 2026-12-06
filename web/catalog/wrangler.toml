@@ -1,0 +1,8 @@
+name = "toytown"
+main = "catalog.mjs"
+compatibility_date = "2026-12-06"
+workers_dev = true
+preview_urls = false
+
+[vars]
+TOYTOWN_INDEXABLE = "0"

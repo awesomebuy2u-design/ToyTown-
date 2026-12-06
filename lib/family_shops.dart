@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'listing.dart';
 import 'world_art.dart';
 import 'shop_shelves.dart';
+import 'visible_listings_refresh.dart';
 
 class PublicFamilyShop {
   PublicFamilyShop.fromMap(Map<String, dynamic> row)
@@ -29,6 +30,12 @@ abstract class FamilyShopsRepository {
 class SupabaseFamilyShopsRepository implements FamilyShopsRepository {
   SupabaseFamilyShopsRepository(this.client);
   final SupabaseClient client;
+  Future<Set<String>> currentlyPublished(Set<String> ids) async {
+    if (ids.isEmpty) return {};
+    final rows = await client.from('public_listings').select('id').inFilter('id', ids.toList());
+    return {for (final row in rows) row['id'] as String};
+  }
+
   @override
   Future<ShopShelfLayout> shelfLayout(String shopId) => SupabaseShopShelvesRepository(client).load(shopId);
   @override
@@ -139,7 +146,29 @@ class FamilyShopScreen extends StatefulWidget {
   State<FamilyShopScreen> createState() => _FamilyShopScreenState();
 }
 
-class _FamilyShopScreenState extends State<FamilyShopScreen> {
+class _FamilyShopScreenState extends State<FamilyShopScreen>
+    with WidgetsBindingObserver, VisibleListingsRefresh<FamilyShopScreen> {
+  @override
+  bool get refreshVisibleListings => widget.repository is SupabaseFamilyShopsRepository;
+  @override
+  Future<void> refreshListingVisibility() async {
+    final repository = widget.repository;
+    if (repository is! SupabaseFamilyShopsRepository || items.isEmpty || loading || loadingMore) return;
+    final ticket = generation;
+    final checked = items.map((item) => item.id).toSet();
+    try {
+      final active = await repository.currentlyPublished(checked);
+      if (!mounted || generation != ticket) return;
+      final current = items.where((item) => !checked.contains(item.id) || active.contains(item.id)).toList();
+      if (current.length != items.length) setState(() {
+        offset = (offset - (items.length - current.length)).clamp(0, offset).toInt();
+        items = current;
+      });
+    } catch (_) {
+      // Keep the last successful catalogue during a transient outage.
+    }
+  }
+
   List<Listing> items = [];
   ShopShelfLayout shelfLayout = const ShopShelfLayout();
   bool loading = true, loadingMore = false, more = false, failedAppend = false;

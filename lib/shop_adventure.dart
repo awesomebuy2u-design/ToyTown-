@@ -11,6 +11,7 @@ import 'dimensional_toy.dart';
 import 'shop_room_layout.dart';
 import 'shop_journal.dart';
 import 'shop_trophy.dart';
+import 'visible_listings_refresh.dart';
 import 'world_art.dart' show PetFloorContact, PetPortrait;
 
 const _toys = [
@@ -166,7 +167,7 @@ class ShopAdventure extends StatefulWidget {
 }
 
 class _ShopAdventureState extends State<ShopAdventure>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver, VisibleListingsRefresh<ShopAdventure> {
   late final _walk = AnimationController(vsync: this);
   final _storage = SharedPreferencesAsync();
   late final _key = 'toytown.shop.adventure.v1.${widget.scope}';
@@ -344,6 +345,13 @@ class _ShopAdventureState extends State<ShopAdventure>
   bool _inventoryFailed = false;
   int _inventoryRequest = 0;
   (List<Listing>, ShopShelfLayout) _inventory = (const [], const ShopShelfLayout());
+
+  @override
+  bool get refreshVisibleListings => widget.loadInventory != null;
+  @override
+  Future<void> refreshListingVisibility() async {
+    if (_listingRoom && !_listingFlow) await _loadInventory();
+  }
 
   Future<void> _loadInventory() async {
     final loader = widget.loadInventory;
