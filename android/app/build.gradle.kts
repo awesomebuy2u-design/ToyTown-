@@ -4,6 +4,15 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// A non-FCM APK still builds and never acquires a registration token.
+if (file("google-services.json").isFile) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
+dependencies {
+    implementation("com.google.firebase:firebase-messaging:25.1.3")
+}
+
 android {
     namespace = "ua.toytown.app"
     compileSdk = flutter.compileSdkVersion
