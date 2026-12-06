@@ -217,6 +217,41 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Load optional Firebase Android configuration
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+        working-directory: ${{ env.PROJECT_DIR }}
+        env:
+          TOYTOWN_FIREBASE_ANDROID_CONFIG: ${{ secrets.TOYTOWN_FIREBASE_ANDROID_CONFIG }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          data = os.environ.get('TOYTOWN_FIREBASE_ANDROID_CONFIG', '').strip()
+          if not data:
+              print('No Firebase config configured: building without device push.')
+              raise SystemExit(0)
+          try:
+              config = json.loads(data)
+              project = config['project_info']
+              android = [client for client in config['client'] if client['client_info']
+                         ['android_client_info']['package_name'] == 'ua.toytown.app']
+              if (config.get('type') == 'service_account' or 'private_key' in config
+                  or project['project_id'] != 'toytown-5d796'
+                  or project['project_number'] != '405108962194'
+                  or len(android) != 1
+                  or android[0]['client_info']['mobilesdk_app_id'] != '1:405108962194:android:45d894fb8d35b7f2e5074b'
+                  or not android[0]['api_key'][0]['current_key']):
+                  raise ValueError()
+          except (KeyError, TypeError, ValueError, IndexError):
+              raise SystemExit('Invalid ToyTown Android Firebase client configuration.') from None
+          Path('android/app/google-services.json').write_text(data, encoding='utf-8')
+          print('ToyTown Firebase Android config installed without logging its content.')
+          PY
       - name: Build release APK
         working-directory: ${{ env.PROJECT_DIR }}
         env:
@@ -271,12 +306,16 @@ jobs:
           sha256sum "$FINAL_APK"
           ls -lh "$FINAL_APK"
       - name: Restore test signing key
-        uses: actions/cache@v4
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/restore@v4
         with:
           path: ~/.android/debug.keystore
           key: toytown-android-test-signing-v1
+          fail-on-cache-miss: true
 
       - name: Sign APK for Android installation
+        env:
+          TOYTOWN_UPDATE_BUILD: ${{ github.ref == 'refs/heads/main' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -286,6 +325,10 @@ jobs:
 
           mkdir -p "$HOME/.android"
           if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            if [ "$TOYTOWN_UPDATE_BUILD" = true ]; then
+              echo 'The existing Android signing key is required for updates.' >&2
+              exit 1
+            fi
             keytool -genkeypair -keystore "$HOME/.android/debug.keystore" \
               -storepass android -alias androiddebugkey -keypass android \
               -dname "CN=Android Debug,O=Android,C=US" \
@@ -295,12 +338,20 @@ jobs:
           "$APKSIGNER" sign --ks "$HOME/.android/debug.keystore" \
             --ks-key-alias androiddebugkey --ks-pass pass:android \
             --key-pass pass:android --out "$APK.signed" "$APK"
+          if [ "$TOYTOWN_UPDATE_BUILD" = true ]; then
+            EXPECTED='4054e711960d5681d66c28c5a72bc0d8e9baed27d6e624f01612321e0b0cb09c'
+            ACTUAL="$("$APKSIGNER" verify --print-certs "$APK.signed" | awk -F ': ' '/^Signer #1 certificate SHA-256 digest:/ {print $2}')"
+            if [ "$ACTUAL" != "$EXPECTED" ]; then
+              echo 'APK signing certificate does not match ToyTown 1.0.79.' >&2
+              exit 1
+            fi
+          fi
           mv "$APK.signed" "$APK"
           "$APKSIGNER" verify --verbose "$APK"
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ToyTown-APK
+          name: ${{ github.ref == 'refs/heads/main' && 'ToyTown-APK' || 'ToyTown-PR-Test-APK' }}
           path: ${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14

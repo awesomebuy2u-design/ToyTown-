@@ -23,6 +23,7 @@ import 'family_shops_map.dart';
 import 'content_actions.dart';
 import 'app_version.dart';
 import 'guardian_portal.dart';
+import 'chat_push.dart';
 import 'partner_offers_screen.dart';
 import 'settlements.dart';
 import 'exchange_workshop.dart';
@@ -38,7 +39,7 @@ Future<void> main() async {
   if (supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty) {
     await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseAnonKey);
   }
-  runApp(const ToyTownApp());
+  runApp(ChatPushSessionObserver(account: db, child: const ToyTownApp()));
 }
 
 bool get hasBackend => supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
@@ -378,9 +379,11 @@ class _HomeShellState extends State<HomeShell> {
       PopupMenuButton<int>(
         tooltip: 'Розділи для батьків',
         icon: const Icon(Icons.menu_rounded),
-        onSelected: (value) {
+        onSelected: (value) async {
           if (value == -1) {
-            db!.auth.signOut();
+            final account = db!;
+            await clearChatPushForLogout(account);
+            await account.auth.signOut();
           } else {
             setState(() => index = value);
           }
@@ -1732,6 +1735,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
     if (profile != null) ...[
       const SizedBox(height:24), const Text('Сповіщення родини',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
       const SizedBox(height:8),
+      if ((GuardianScope.of(context), db!.auth.currentUser?.id) case (final guardian?, final adult?))
+        ChatPushSettings(key: ValueKey(adult), client: guardian.client, accountId: adult),
       if (notifications.isEmpty) const Text('Поки немає сповіщень.'),
       ...notifications.map((n)=>Card(child:ListTile(leading:Icon(n['kind']=='approved'?Icons.check_circle:n['kind']=='rejected'?Icons.info_outline:Icons.notifications_active,color:n['is_read']==true?Colors.grey:const Color(0xFF6C63D9)),title:Text(n['title']??''),subtitle:Text(n['body']??''),trailing:n['is_read']==true?null:IconButton(tooltip:'Позначити прочитаним',icon:const Icon(Icons.done),onPressed:()=>markNotificationRead(n['id'].toString()))))),
       const SizedBox(height:24), const Text('Дитячі профілі',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
