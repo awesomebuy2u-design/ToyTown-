@@ -10,6 +10,7 @@ import 'listing.dart';
 import 'listing_identity.dart';
 import 'listing_search_visibility.dart';
 import 'public_listing_link.dart';
+import 'visible_listings_refresh.dart';
 import 'decor_packs.dart';
 import 'listing_thumbnail.dart';
 import 'listing_photo_viewer.dart';
@@ -220,6 +221,7 @@ class AuthGate extends StatelessWidget {
       if (linkedListingId case final id? when !linkedContact) {
         return PublicListingLinkScreen(
           key: ValueKey((session.user.id, id)),
+          autoRefresh: true,
           load: () => _loadLinkedToy(id),
           onContact: (_) => Navigator.of(context).push<void>(
             MaterialPageRoute(builder: (_) => AuthGate(linkedListingId: id, linkedContact: true)),
@@ -275,6 +277,7 @@ class AuthGate extends StatelessWidget {
               load: () => _loadLinkedToy(id),
               close: guardian.close,
               adult: true,
+              autoRefresh: true,
               onContact: (publicToy) {
                 // Continue through the existing PIN-scoped conversation RPC.
                 if (GuardianScope.of(context) == null) return;
@@ -444,7 +447,13 @@ enum _CatalogDeal {
   final String? dealType;
 }
 
-class _CatalogScreenState extends State<CatalogScreen> {
+class _CatalogScreenState extends State<CatalogScreen>
+    with WidgetsBindingObserver, VisibleListingsRefresh<CatalogScreen> {
+  @override
+  bool get refreshVisibleListings => hasBackend && widget.loadListings == null;
+  @override
+  Future<void> refreshListingVisibility() => refresh();
+
   late Future<List<Listing>> future;
   final search = TextEditingController();
   String category = 'Усі категорії';
@@ -958,12 +967,13 @@ class _SavedListingsScreenState extends State<SavedListingsScreen> {
 
 class ListingDetails extends StatefulWidget {
   const ListingDetails({super.key, required this.item, required this.canContact, this.readOnly = false,
-    this.onDelete, this.requestGuardianContact, this.closeGuardian, this.signPhoto, this.showComparison = false, this.onIdentityChanged});
+    this.onDelete, this.requestGuardianContact, this.closeGuardian, this.signPhoto, this.showComparison = false, this.onIdentityChanged, this.checkAvailability});
 
   final ValueChanged<Listing>? requestGuardianContact;
   final VoidCallback? closeGuardian;
   final Future<String> Function(String)? signPhoto;
   final Listing item;
+  final Future<bool> Function()? checkAvailability;
   final bool canContact, readOnly, showComparison;
   final Future<void> Function()? onDelete, onIdentityChanged;
 
@@ -971,7 +981,36 @@ class ListingDetails extends StatefulWidget {
   State<ListingDetails> createState() => _ListingDetailsState();
 }
 
-class _ListingDetailsState extends State<ListingDetails> {
+class _ListingDetailsState extends State<ListingDetails>
+    with WidgetsBindingObserver, VisibleListingsRefresh<ListingDetails> {
+  bool? _available;
+  bool _checkingAvailability = false, _availabilityFailed = false;
+  @override
+  bool get refreshVisibleListings => widget.checkAvailability != null ||
+      (widget.readOnly && widget.item.status == 'approved' && hasBackend);
+  @override
+  Future<void> refreshListingVisibility() async {
+    if (_checkingAvailability) return;
+    _checkingAvailability = true;
+    try {
+      final visible = await _canStillSeeListing();
+      if (mounted) setState(() {
+        _available = visible;
+        _availabilityFailed = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _availabilityFailed = true);
+    } finally {
+      _checkingAvailability = false;
+    }
+  }
+
+  Future<bool> _canStillSeeListing() async {
+    final check = widget.checkAvailability;
+    if (check != null) return check();
+    return await db!.from('public_listings').select('id').eq('id', widget.item.id).maybeSingle() != null;
+  }
+
   late Future<String>? photo = loadPhoto();
   bool ownsListing = false;
   ToyIdentity? loadedIdentity;
@@ -980,7 +1019,12 @@ class _ListingDetailsState extends State<ListingDetails> {
   int comparisonRefresh = 0;
 
   @override
-  void initState() { super.initState(); ownsListing = widget.onDelete != null; if (!ownsListing && !widget.readOnly) checkOwner(); }
+  void initState() {
+    super.initState();
+    ownsListing = widget.onDelete != null;
+    if (!ownsListing && !widget.readOnly) checkOwner();
+    if (refreshVisibleListings) refreshListingVisibility();
+  }
   Future<void> checkOwner() async {
     if (db?.auth.currentUser == null) return;
     try {
@@ -1071,12 +1115,29 @@ class _ListingDetailsState extends State<ListingDetails> {
 
   void openFullPhoto(String url) {
     Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) =>
-      _FullListingPhoto(title: widget.item.title, initialUrl: url, reload: loadPhoto),
+      _FullListingPhoto(title: widget.item.title, initialUrl: url, reload: loadPhoto,
+        canStillSee: refreshVisibleListings ? _canStillSeeListing : null),
     ));
   }
 
   @override
   Widget build(BuildContext context) {
+    if (refreshVisibleListings && (_available != true || _availabilityFailed)) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Іграшка')),
+        body: Center(child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: _availabilityFailed
+            ? Column(mainAxisSize: MainAxisSize.min, children: [
+                const Text('Не вдалося перевірити, чи доступна іграшка.'),
+                TextButton(onPressed: refreshListingVisibility, child: const Text('Перевірити ще раз')),
+              ])
+            : _available == false
+              ? const Text('Ця іграшка більше недоступна.')
+              : const CircularProgressIndicator(),
+        )),
+      );
+    }
     final item = widget.item;
     final text = Theme.of(context).textTheme;
     final format = switch (item.dealType) {
@@ -1186,18 +1247,52 @@ class _ListingDetailsState extends State<ListingDetails> {
 }
 
 class _FullListingPhoto extends StatefulWidget {
-  const _FullListingPhoto({required this.title, required this.initialUrl, required this.reload});
+  const _FullListingPhoto({required this.title, required this.initialUrl, required this.reload, this.canStillSee});
   final String title, initialUrl;
   final Future<String>? Function() reload;
+  final Future<bool> Function()? canStillSee;
   @override
   State<_FullListingPhoto> createState() => _FullListingPhotoState();
 }
 
-class _FullListingPhotoState extends State<_FullListingPhoto> {
+class _FullListingPhotoState extends State<_FullListingPhoto>
+    with WidgetsBindingObserver, VisibleListingsRefresh<_FullListingPhoto> {
+  bool? _available;
+  bool _checkFailed = false;
+  @override
+  bool get refreshVisibleListings => widget.canStillSee != null;
+
+  @override
+  void initState() {
+    super.initState();
+    if (refreshVisibleListings) refreshListingVisibility();
+  }
+
+  @override
+  Future<void> refreshListingVisibility() async {
+    try {
+      final available = await widget.canStillSee!();
+      if (mounted) setState(() { _available = available; _checkFailed = false; });
+    } catch (_) {
+      if (mounted) setState(() => _checkFailed = true);
+    }
+  }
+
   late Future<String>? url = Future.value(widget.initialUrl);
 
   @override
-  Widget build(BuildContext context) => ListingPhotoViewer(
+  Widget build(BuildContext context) {
+    if (refreshVisibleListings && (_available != true || _checkFailed)) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Фото іграшки')),
+        body: Center(child: _checkFailed
+          ? TextButton(onPressed: refreshListingVisibility, child: const Text('Перевірити доступність ще раз'))
+          : _available == false
+            ? const Text('Ця іграшка більше недоступна.')
+            : const CircularProgressIndicator()),
+      );
+    }
+    return ListingPhotoViewer(
     title: widget.title,
     photo: FutureBuilder<String>(
       future: url,
@@ -1217,6 +1312,7 @@ class _FullListingPhotoState extends State<_FullListingPhoto> {
       },
     ),
   );
+  }
 }
 
 Future<void> _startListingChat(BuildContext context, Listing item) async {
@@ -1228,7 +1324,10 @@ Future<void> _startListingChat(BuildContext context, Listing item) async {
 class StatusChip extends StatelessWidget {
   final String status; const StatusChip({super.key, required this.status});
   @override
-  Widget build(BuildContext context) => Chip(label: Text(status == 'approved' ? 'Опубліковано' : status == 'rejected' ? 'Відхилено' : 'На перевірці'));
+  Widget build(BuildContext context) => Chip(label: Text(switch (status) {
+    'approved' => 'Опубліковано', 'rejected' => 'Відхилено',
+    'archived' => 'В архіві', _ => 'На перевірці',
+  }));
 }
 
 class AddListingScreen extends StatefulWidget {

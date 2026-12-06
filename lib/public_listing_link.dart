@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'visible_listings_refresh.dart';
+
 final _uuid = RegExp(
   r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
   caseSensitive: false,
@@ -69,20 +71,31 @@ class PublicListingLinkScreen extends StatefulWidget {
     required this.onContact,
     this.close,
     this.adult = false,
+    this.autoRefresh = false,
   });
 
   final Future<PublicLinkedToy?> Function() load;
   final ValueChanged<PublicLinkedToy> onContact;
   final VoidCallback? close;
-  final bool adult;
+  final bool adult, autoRefresh;
 
   @override
   State<PublicListingLinkScreen> createState() =>
       _PublicListingLinkScreenState();
 }
 
-class _PublicListingLinkScreenState extends State<PublicListingLinkScreen> {
+class _PublicListingLinkScreenState extends State<PublicListingLinkScreen>
+    with WidgetsBindingObserver, VisibleListingsRefresh<PublicListingLinkScreen> {
   late Future<PublicLinkedToy?> _toy = widget.load();
+
+  @override
+  bool get refreshVisibleListings => widget.autoRefresh;
+  @override
+  Future<void> refreshListingVisibility() async {
+    final update = widget.load();
+    setState(() => _toy = update);
+    try { await update; } catch (_) { /* The screen shows its retry state. */ }
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -96,7 +109,7 @@ class _PublicListingLinkScreenState extends State<PublicListingLinkScreen> {
       child: FutureBuilder<PublicLinkedToy?>(
         future: _toy,
         builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
+          if (snapshot.connectionState != ConnectionState.done && !snapshot.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
           final item = snapshot.data;
