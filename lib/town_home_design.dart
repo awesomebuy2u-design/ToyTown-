@@ -95,7 +95,9 @@ class TownHomeLink extends StatelessWidget {
     required this.icon,
     required this.tint,
     required this.onTap,
+    this.pendingCount,
   });
+  final int? pendingCount;
   final String title;
   final String? subtitle;
   final IconData icon;
@@ -121,7 +123,22 @@ class TownHomeLink extends StatelessWidget {
             title: Text(title,
                 style: const TextStyle(fontWeight: FontWeight.w700)),
             subtitle: subtitle == null ? null : Text(subtitle!),
-            trailing: const Icon(Icons.chevron_right_rounded, size: 22),
+            trailing: (pendingCount ?? 0) == 0
+                ? const Icon(Icons.chevron_right_rounded, size: 22)
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Semantics(
+                        label: 'Очікують на дію: $pendingCount',
+                        excludeSemantics: true,
+                        child: Badge(
+                          label: Text(pendingCount! > 99 ? '99+' : '$pendingCount'),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      const Icon(Icons.chevron_right_rounded, size: 22),
+                    ],
+                  ),
             onTap: onTap,
           ),
         ),

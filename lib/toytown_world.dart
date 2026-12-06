@@ -7,6 +7,7 @@ import 'pet_memory_game.dart';
 import 'toy_sort_game.dart';
 import 'town_village.dart';
 import 'town_home_design.dart';
+import 'parent_inbox.dart';
 import 'shop_shelves.dart';
 import 'shop_adventure.dart';
 import 'listing.dart';
@@ -988,14 +989,13 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
             if (tab != 0 && !ready && error != null)
               TextButton(onPressed: loadProgress, child: const Text('Повторити')),
             ...(tab == 0 ? <Widget>[] : tab == 4 ? [
-            if (widget.openReview != null)
-              TownHomeLink(key: const ValueKey('family-approvals'), title: 'Погодити оголошення',
-                icon: Icons.fact_check_outlined, tint: const Color(0xffded0f6),
-                onTap: () => openShopFlow(widget.openReview!)),
-            if (widget.openAgreements != null)
-              TownHomeLink(key: const ValueKey('family-agreements'), title: 'Погодити обмін',
-                icon: Icons.handshake_outlined,
-                tint: const Color(0xffbce3d4), onTap: widget.openAgreements),
+            ParentInbox(
+              key: ValueKey(('parent-inbox', accountId)),
+              load: widget.client == null || accountId == null ? null : () async =>
+                parseParentCounts(await widget.client!.rpc('parent_inbox_counts')),
+              openReview: widget.openReview == null ? null : () => openShopFlow(widget.openReview!),
+              openAgreements: widget.openAgreements,
+            ),
             if (widget.openMyListings != null)
               TownHomeLink(key: const ValueKey('open-my-listings'), title: 'Мої оголошення',
                 icon: Icons.inventory_2_outlined, tint: const Color(0xffdfd5f7), onTap: widget.openMyListings),
