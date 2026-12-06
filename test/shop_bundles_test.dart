@@ -33,8 +33,10 @@ void main() {
       if (target.evaluate().isEmpty) {
         await tester.scrollUntilVisible(target, 120, scrollable: find.byType(Scrollable).first);
       }
-      await tester.ensureVisible(target);
-      await tester.pumpAndSettle();
+      if (target.hitTestable().evaluate().isEmpty) {
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+      }
       await tester.tap(target);
       await tester.pumpAndSettle();
     }
