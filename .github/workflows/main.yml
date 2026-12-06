@@ -252,6 +252,28 @@ jobs:
           Path('android/app/google-services.json').write_text(data, encoding='utf-8')
           print('ToyTown Firebase Android config installed without logging its content.')
           PY
+      - name: Restore test signing key
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: toytown-android-test-signing-v1
+          fail-on-cache-miss: true
+      - name: Verify cached Android update certificate
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXPECTED='4054e711960d5681d66c28c5a72bc0d8e9baed27d6e624f01612321e0b0cb09c'
+          # Hash the selected alias's public DER certificate, not a text line
+          # whose format may vary between Android build-tools versions.
+          ACTUAL="$(keytool -exportcert -keystore "$HOME/.android/debug.keystore" \
+            -alias androiddebugkey -storepass android | sha256sum | awk '{print $1}')"
+          echo "Cached Android signing certificate SHA-256: $ACTUAL"
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo 'Cached signing key does not match ToyTown 1.0.79; no update was built.' >&2
+            exit 1
+          fi
       - name: Build release APK
         working-directory: ${{ env.PROJECT_DIR }}
         env:
@@ -305,14 +327,6 @@ jobs:
           echo "Fresh release APK:"
           sha256sum "$FINAL_APK"
           ls -lh "$FINAL_APK"
-      - name: Restore test signing key
-        if: github.ref == 'refs/heads/main'
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: toytown-android-test-signing-v1
-          fail-on-cache-miss: true
-
       - name: Sign APK for Android installation
         env:
           TOYTOWN_UPDATE_BUILD: ${{ github.ref == 'refs/heads/main' }}
@@ -338,16 +352,8 @@ jobs:
           "$APKSIGNER" sign --ks "$HOME/.android/debug.keystore" \
             --ks-key-alias androiddebugkey --ks-pass pass:android \
             --key-pass pass:android --out "$APK.signed" "$APK"
-          if [ "$TOYTOWN_UPDATE_BUILD" = true ]; then
-            EXPECTED='4054e711960d5681d66c28c5a72bc0d8e9baed27d6e624f01612321e0b0cb09c'
-            ACTUAL="$("$APKSIGNER" verify --print-certs "$APK.signed" | awk -F ': ' '/^Signer #1 certificate SHA-256 digest:/ {print $2}')"
-            if [ "$ACTUAL" != "$EXPECTED" ]; then
-              echo 'APK signing certificate does not match ToyTown 1.0.79.' >&2
-              exit 1
-            fi
-          fi
+          "$APKSIGNER" verify --verbose --print-certs "$APK.signed"
           mv "$APK.signed" "$APK"
-          "$APKSIGNER" verify --verbose "$APK"
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
