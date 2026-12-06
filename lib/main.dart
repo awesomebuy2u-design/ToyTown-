@@ -8,6 +8,8 @@ import 'package:uuid/uuid.dart';
 import 'toytown_world.dart';
 import 'listing.dart';
 import 'listing_identity.dart';
+import 'listing_search_visibility.dart';
+import 'public_listing_link.dart';
 import 'decor_packs.dart';
 import 'listing_thumbnail.dart';
 import 'listing_photo_viewer.dart';
@@ -43,6 +45,18 @@ SupabaseClient? get db => hasBackend ? Supabase.instance.client : null;
 
 class ToyTownApp extends StatelessWidget {
   const ToyTownApp({super.key});
+
+  Route<void>? _publicListingRoute(RouteSettings settings) {
+    final listingId = publicListingIdFromRoute(settings.name);
+    if (listingId == null) return null;
+    return MaterialPageRoute<void>(
+      settings: settings,
+      builder: (_) => hasBackend
+          ? AuthGate(linkedListingId: listingId)
+          : const SetupScreen(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'ToyTown',
@@ -66,7 +80,22 @@ class ToyTownApp extends StatelessWidget {
         indicatorColor: Color(0xffd5eee0),
       ),
     ),
-    home: const WorldScreen(),
+    routes: {'/': (_) => const WorldScreen()},
+    onGenerateRoute: _publicListingRoute,
+    onUnknownRoute: (settings) => MaterialPageRoute<void>(
+      settings: settings,
+      builder: (_) => Scaffold(
+        appBar: AppBar(title: const Text('ToyTown')),
+        body: const Center(child: Text('Посилання недійсне або застаріло.')),
+      ),
+    ),
+    onGenerateInitialRoutes: (route) => [
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/'),
+        builder: (_) => const WorldScreen(),
+      ),
+      if (_publicListingRoute(RouteSettings(name: route)) case final linked?) linked,
+    ],
   );
 }
 
@@ -162,11 +191,13 @@ class SetupScreen extends StatelessWidget {
 
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key, this.initialTab = 0, this.shops = false, this.browsing = false,
-    this.exchangeFirst = false, this.contactListing, this.labelRequest, this.partners = false, this.compareListing, this.decorPacksPet});
+    this.exchangeFirst = false, this.contactListing, this.labelRequest, this.partners = false, this.compareListing, this.decorPacksPet, this.linkedListingId, this.linkedContact = false});
   final int initialTab;
   final bool shops, browsing, exchangeFirst, partners;
   final Widget? decorPacksPet;
   final Listing? contactListing, compareListing;
+  final String? linkedListingId;
+  final bool linkedContact;
   final ({String family, List<String> labels})? labelRequest;
 
   void openContactForAdult(BuildContext context, Listing item) {
@@ -175,12 +206,26 @@ class AuthGate extends StatelessWidget {
     ));
   }
 
+  Future<PublicLinkedToy?> _loadLinkedToy(String id) async =>
+      PublicLinkedToy.fromRpc(
+        await db!.rpc('search_engine_toy', params: {'listing_id': id}), id,
+      );
+
   @override
   Widget build(BuildContext context) => StreamBuilder<AuthState>(
     stream: db!.auth.onAuthStateChange,
     builder: (context, snapshot) {
       final session = db!.auth.currentSession;
       if (session == null) return const AuthScreen();
+      if (linkedListingId case final id? when !linkedContact) {
+        return PublicListingLinkScreen(
+          key: ValueKey((session.user.id, id)),
+          load: () => _loadLinkedToy(id),
+          onContact: (_) => Navigator.of(context).push<void>(
+            MaterialPageRoute(builder: (_) => AuthGate(linkedListingId: id, linkedContact: true)),
+          ),
+        );
+      }
       if (shops) return FamilyShopsScreen(repository: SupabaseFamilyShopsRepository(db!),
         detailsBuilder: (item) => ListingDetails(item: item, canContact: false, readOnly: true, showComparison: true,
           requestGuardianContact: (item) => openContactForAdult(context, item)),
@@ -223,6 +268,21 @@ class AuthGate extends StatelessWidget {
             final guardian = GuardianScope.of(context)!;
             return GuardianToyPriceScreen(client: guardian.client, listingId: listing.id,
               title: listing.title, usedPrice: listing.price, close: guardian.close);
+          }
+          if (linkedListingId case final id? when linkedContact) {
+            final guardian = GuardianScope.of(context)!;
+            return PublicListingLinkScreen(
+              load: () => _loadLinkedToy(id),
+              close: guardian.close,
+              adult: true,
+              onContact: (publicToy) {
+                // Continue through the existing PIN-scoped conversation RPC.
+                if (GuardianScope.of(context) == null) return;
+                _startListingChat(context, Listing.fromMap({
+                  'id': publicToy.id, 'title': publicToy.title, 'deal_type': 'sale',
+                }));
+              },
+            );
           }
           final item = contactListing;
           if (item == null) return HomeShell(initialTab: initialTab);
@@ -962,6 +1022,29 @@ class _ListingDetailsState extends State<ListingDetails> {
     await widget.onIdentityChanged?.call();
   }
 
+  Future<void> editSearchVisibility() async {
+    if (!ownsListing || widget.readOnly || GuardianScope.of(context) == null) return;
+    final id = widget.item.id;
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (editorContext) {
+        SupabaseClient scopedClient() {
+          final scope = GuardianScope.of(editorContext);
+          if (scope == null) throw StateError('Adult access expired');
+          return scope.client;
+        }
+        return ListingSearchVisibilityScreen(
+          load: () async => await scopedClient().rpc<String?>(
+            'listing_search_public_title', params: {'listing_id': id},
+          ),
+          save: (title) async {
+            await scopedClient().rpc('set_listing_search_visibility',
+              params: {'listing_id': id, 'public_title': title});
+          },
+        );
+      },
+    ));
+  }
+
   Future<String>? loadPhoto() {
     final path = widget.item.photoPath;
     if (path == null || path.isEmpty) return null;
@@ -1050,6 +1133,18 @@ class _ListingDetailsState extends State<ListingDetails> {
                 ),
                 trailing: const Icon(Icons.edit_outlined),
                 onTap: editIdentity,
+              ),
+            if (ownsListing && !widget.readOnly && GuardianScope.of(context) != null &&
+                item.status == 'approved' && item.dealType == 'sale' &&
+                item.condition == 'used' && (item.price ?? 0) > 0)
+              ListTile(
+                key: const ValueKey('edit-listing-search-visibility'),
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.public_rounded),
+                title: const Text('Показ у вебпошуку'),
+                subtitle: const Text('Окрема згода на перегляд без входу'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: editSearchVisibility,
               ),
             if (widget.requestGuardianContact != null && item.dealType == 'exchange')
               FilledButton.icon(
