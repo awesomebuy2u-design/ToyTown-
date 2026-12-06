@@ -1,6 +1,6 @@
 -- Before the PIN, a signed-in family sees only its own actionable totals.
 -- This function takes no family or user identifier from the caller.
-create function public.parent_inbox_counts()
+create function private.parent_inbox_counts()
 returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -27,6 +27,13 @@ begin
 end;
 $$;
 
-revoke all on function public.parent_inbox_counts() from public, anon, authenticated;
+create function public.parent_inbox_counts()
+returns jsonb language sql stable security invoker set search_path = '' as $$
+  select private.parent_inbox_counts();
+$$;
+
+revoke all on function private.parent_inbox_counts(), public.parent_inbox_counts()
+  from public, anon, authenticated;
+grant execute on function private.parent_inbox_counts() to authenticated;
 grant execute on function public.parent_inbox_counts() to authenticated;
 notify pgrst, 'reload schema';
