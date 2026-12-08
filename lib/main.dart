@@ -132,6 +132,13 @@ class WorldScreen extends StatelessWidget {
         ),
       ));
 
+  Future<void> openChildListing(BuildContext context) =>
+      Navigator.of(context).push<bool>(MaterialPageRoute(
+        builder: (_) => hasBackend
+            ? const AuthGate(childListing: true)
+            : const AddListingScreen(childEntry: true),
+      ));
+
   @override
   Widget build(BuildContext context) => ToyTownWorld(
     client: db,
@@ -150,6 +157,7 @@ class WorldScreen extends StatelessWidget {
     openReview: () => openOnline(context, 2),
     openAgreements: () => openOnline(context, 6),
     openToyIdea: () => openToyDraft(context),
+    openChildListing: () => openChildListing(context),
     openWorkshop: () => Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (workshopContext) => ExchangeWorkshop(
         openDraft: () => openToyDraft(workshopContext, exchange: true),
@@ -194,9 +202,9 @@ class SetupScreen extends StatelessWidget {
 
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key, this.initialTab = 0, this.shops = false, this.browsing = false,
-    this.exchangeFirst = false, this.contactListing, this.labelRequest, this.partners = false, this.compareListing, this.decorPacksPet, this.linkedListingId, this.linkedContact = false});
+    this.exchangeFirst = false, this.contactListing, this.labelRequest, this.partners = false, this.compareListing, this.decorPacksPet, this.linkedListingId, this.linkedContact = false, this.childListing = false});
   final int initialTab;
-  final bool shops, browsing, exchangeFirst, partners;
+  final bool shops, browsing, exchangeFirst, partners, childListing;
   final Widget? decorPacksPet;
   final Listing? contactListing, compareListing;
   final String? linkedListingId;
@@ -219,7 +227,16 @@ class AuthGate extends StatelessWidget {
     stream: db!.auth.onAuthStateChange,
     builder: (context, snapshot) {
       final session = db!.auth.currentSession;
-      if (session == null) return const AuthScreen();
+      if (session == null) {
+        return childListing
+            ? const AuthScreen(familyListing: true)
+            : const AuthScreen();
+      }
+      // Family sign-in gives access to drafting, not to approving or publishing.
+      if (childListing) return AddListingScreen(
+        key: ValueKey(('child-listing', session.user.id)),
+        childEntry: true,
+      );
       if (linkedListingId case final id? when !linkedContact) {
         return PublicListingLinkScreen(
           key: ValueKey((session.user.id, id)),
@@ -299,7 +316,8 @@ class AuthGate extends StatelessWidget {
 }
 
 class AuthScreen extends StatefulWidget {
-  const AuthScreen({super.key});
+  const AuthScreen({super.key, this.familyListing = false});
+  final bool familyListing;
   @override
   State<AuthScreen> createState() => _AuthScreenState();
 }
@@ -336,7 +354,11 @@ class _AuthScreenState extends State<AuthScreen> {
         const Icon(Icons.toys_rounded, size: 64, color: Color(0xFF6C63D9)),
         const SizedBox(height: 12),
         const Text('ToyTown', textAlign: TextAlign.center, style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold)),
-        const Text('Іграшки знаходять нових друзів', textAlign: TextAlign.center),
+        if (widget.familyListing)
+          const Text('Попроси дорослого увійти в акаунт родини. Після входу ти зможеш додати фото й підготувати оголошення.',
+            textAlign: TextAlign.center)
+        else
+          const Text('Іграшки знаходять нових друзів', textAlign: TextAlign.center),
         const SizedBox(height: 28),
         TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email', border: OutlineInputBorder())),
         const SizedBox(height: 12),
@@ -1396,7 +1418,11 @@ class StatusChip extends StatelessWidget {
 }
 
 class AddListingScreen extends StatefulWidget {
-  const AddListingScreen({super.key, this.shelf, this.shelfLabel, this.initialIdea});
+  const AddListingScreen({super.key, this.shelf, this.shelfLabel, this.initialIdea,
+    this.childEntry = false, this.selectPhoto, this.account});
+  final bool childEntry;
+  final SupabaseClient? account;
+  final Future<XFile?> Function(ImageSource)? selectPhoto;
   final int? shelf;
   final String? shelfLabel;
   final ToyIdea? initialIdea;
@@ -1406,12 +1432,11 @@ class AddListingScreen extends StatefulWidget {
 class _AddListingScreenState extends State<AddListingScreen> {
   final title = TextEditingController(), description = TextEditingController(), city = TextEditingController();
   String category = 'Конструктори', condition = 'used', deal = 'gift';
-  bool busy = false;
-  XFile? photo;
-  Uint8List? submissionPhoto;
+  bool busy = false, pickingPhoto = false;
+  Uint8List? photo;
   ListingDraftSubmission? submission;
   String? submissionOwner;
-  bool get editing => !busy && submission == null;
+  bool get editing => !busy && !pickingPhoto && submission == null;
   final price = TextEditingController(), brand = TextEditingController(), model = TextEditingController();
   final speech = stt.SpeechToText();
   bool loadingCity = true;
@@ -1437,11 +1462,11 @@ class _AddListingScreenState extends State<AddListingScreen> {
   }
   Future<void> loadCity() async {
     try {
-      final client = db;
+      final client = widget.account ?? db;
       final user = client?.auth.currentUser;
       if (client == null || user == null) return;
       final settlement = await client.rpc('my_family_city');
-      if (mounted && editing && settlement is String && city.text.isEmpty) city.text = settlement;
+      if (mounted && client.auth.currentUser?.id == user.id && settlement is String && city.text.isEmpty) city.text = settlement;
     } catch (_) {
       // Manual city entry remains available.
     } finally {
@@ -1496,11 +1521,22 @@ class _AddListingScreenState extends State<AddListingScreen> {
   );
   Future<void> pickPhoto(ImageSource source) async {
     if (!editing) return;
+    setState(() => pickingPhoto = true);
     try {
-      final selected = await ImagePicker().pickImage(source: source, imageQuality: 82, maxWidth: 1400, requestFullMetadata: false);
-      if (mounted && editing && selected != null) setState(() => photo = selected);
+      final picker = widget.selectPhoto;
+      final selected = picker == null
+          ? await ImagePicker().pickImage(source: source, imageQuality: 82,
+              maxWidth: 1400, requestFullMetadata: false)
+          : await picker(source);
+      if (!mounted || selected == null) return;
+      // Only pixels are previewed and uploaded; the original metadata is discarded.
+      final pixels = await listingPhotoPixels(await selected.readAsBytes());
+      if (mounted) setState(() => photo = pixels);
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Не вдалося відкрити фото. Перевірте дозвіл камери або оберіть фото з галереї.')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Не вдалося додати фото. Спробуй інший знімок або обери фото з галереї.')));
+    } finally {
+      if (mounted) setState(() => pickingPhoto = false);
     }
   }
   Future<ListingDraftSubmission> prepareDraft(SupabaseClient client, String userId) async {
@@ -1541,30 +1577,26 @@ class _AddListingScreenState extends State<AddListingScreen> {
   }
 
   Future<void> save() async {
-    if (busy || dictating != null) return;
+    if (busy || pickingPhoto || dictating != null) return;
     setState(() => busy = true);
     try {
-      final account = db;
+      final account = widget.account ?? db;
       final userId = account?.auth.currentUser?.id;
       if (account == null || userId == null ||
           (submissionOwner != null && submissionOwner != userId)) {
         throw const FormatException('Увійдіть в акаунт цієї родини.');
       }
       final draft = submission ?? await prepareDraft(account, userId);
-      if (submission == null && photo != null) {
-        try {
-          submissionPhoto = await listingPhotoPixels(await photo!.readAsBytes());
-        } catch (_) {
-          throw const FormatException('Не вдалося прочитати фото. Зробіть інший знімок або оберіть фото з галереї.');
-        }
-      }
       if (!mounted || account.auth.currentUser?.id != userId) return;
       submissionOwner = userId;
       submission = draft;
       final images = account.storage.from('listing-images');
       await draft.send(
         uploadPhoto: (path) async {
-          await images.uploadBinary(path, submissionPhoto!,
+          if (account.auth.currentUser?.id != userId) {
+            throw const FormatException('Увійдіть в акаунт цієї родини.');
+          }
+          await images.uploadBinary(path, photo!,
             fileOptions: const FileOptions(contentType: 'image/png'));
         },
         photoExists: images.exists,
@@ -1591,36 +1623,101 @@ class _AddListingScreenState extends State<AddListingScreen> {
   }
   @override
   void dispose() { speech.cancel(); price.dispose(); brand.dispose(); model.dispose(); title.dispose(); description.dispose(); city.dispose(); super.dispose(); }
-  @override
-  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: Text(widget.shelf == null ? 'Нова іграшка' : 'Нова іграшка · полиця ${widget.shelf! + 1}')), body: ListView(padding: const EdgeInsets.all(16), children: [
-    if (widget.shelf != null) ...[
-      Text('Полиця ${widget.shelf! + 1}${(widget.shelfLabel ?? '').isEmpty ? '' : ' · ${widget.shelfLabel}'}'),
-      const Text('Після надсилання іграшку побачить родина. Відвідувачі побачать її після підтвердження дорослим.'),
+  Widget photoControls() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const Text('На фото має бути тільки іграшка. Без облич, адрес і номерів телефону.'),
       const SizedBox(height: 8),
+      FilledButton.icon(key: const ValueKey('toy-photo-camera'),
+        onPressed: editing ? () => pickPhoto(ImageSource.camera) : null,
+        icon: const Icon(Icons.camera_alt_outlined), label: const Text('Сфотографувати іграшку')),
+      OutlinedButton.icon(key: const ValueKey('toy-photo-gallery'),
+        onPressed: editing ? () => pickPhoto(ImageSource.gallery) : null,
+        icon: const Icon(Icons.photo_outlined), label: const Text('Обрати з галереї')),
+      if (pickingPhoto) const LinearProgressIndicator(),
+      if (photo case final pixels?) ...[
+        const SizedBox(height: 6),
+        Image.memory(pixels, key: const ValueKey('toy-photo-preview'),
+          semanticLabel: 'Фото іграшки', height: 160, fit: BoxFit.contain),
+        TextButton.icon(key: const ValueKey('toy-photo-remove'),
+          onPressed: editing ? () => setState(() => photo = null) : null,
+          icon: const Icon(Icons.delete_outline), label: const Text('Прибрати фото')),
+      ],
     ],
-    const Text('Сфотографуй тільки іграшку, без облич, адрес чи особистих речей.'),
-    const SizedBox(height: 8),
-    FilledButton.icon(onPressed: editing ? () => pickPhoto(ImageSource.camera) : null, icon: const Icon(Icons.camera_alt_outlined), label: const Text('Сфотографувати іграшку')),
-    if (photo != null) FutureBuilder(future: photo!.readAsBytes(), builder: (context, snap) => snap.hasData ? Image.memory(snap.data!, height: 160, fit: BoxFit.contain) : const SizedBox.shrink()),
-    TextField(controller: title, enabled: editing, maxLength: 80, decoration: InputDecoration(labelText: 'Назва іграшки', border: const OutlineInputBorder(), suffixIcon: mic(title))),
-    const SizedBox(height: 12), TextField(controller: description, enabled: editing, maxLines: 3, decoration: InputDecoration(labelText: 'Опис', border: const OutlineInputBorder(), suffixIcon: mic(description))),
-    const SizedBox(height: 12), TextField(controller: city, enabled: !loadingCity && editing, decoration: InputDecoration(labelText: 'Місто (без адреси)', border: const OutlineInputBorder(), helperText: loadingCity ? 'Завантажуємо місто родини…' : 'Місто з профілю родини')),
-    const SizedBox(height: 12), DropdownButtonFormField<String>(initialValue: category, decoration: const InputDecoration(labelText: 'Категорія'), items: toyCategories.map((v)=>DropdownMenuItem(value:v, child:Text(v))).toList(), onChanged:editing ? (v)=>setState(()=>category=v!) : null),
-    const SizedBox(height: 12), DropdownButtonFormField<String>(initialValue: condition, decoration: const InputDecoration(labelText: 'Стан'), items: const [DropdownMenuItem(value:'new', child:Text('Нова')), DropdownMenuItem(value:'used', child:Text('Вживана'))], onChanged:editing ? (v)=>setState(()=>condition=v!) : null),
-    const SizedBox(height: 12), DropdownButtonFormField<String>(initialValue: deal, decoration: const InputDecoration(labelText: 'Формат'), items: const [DropdownMenuItem(value:'gift', child:Text('Дарування')), DropdownMenuItem(value:'exchange', child:Text('Обмін')), DropdownMenuItem(value:'sale', child:Text('Продаж'))], onChanged:editing ? (v)=>setState(()=>deal=v!) : null),
-    if (deal == 'sale') TextField(controller: price, enabled: editing, keyboardType: TextInputType.number, maxLength: 10,
-      decoration: const InputDecoration(labelText: 'Ціна, грн')),
-    ExpansionTile(
-      key: const ValueKey('listing-identity-section'),
-      title: const Text('Бренд і артикул'),
-      subtitle: const Text('Необов’язково · для порівняння цін'),
-      childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-      children: [ToyIdentityFields(title: title, brand: brand, model: model, enabled: editing)],
-    ),
-    const SizedBox(height: 12), OutlinedButton.icon(onPressed: editing ? () => pickPhoto(ImageSource.gallery) : null, icon: const Icon(Icons.photo), label: Text(photo == null ? 'Додати фото' : 'Фото вибрано')),
-    const SizedBox(height: 8), FilledButton(onPressed: busy || loadingCity || dictating != null ? null : save, child: Text(busy ? 'Збереження…' : submission == null ? 'Показати батькам' : 'Повторити надсилання')),
-    const SizedBox(height: 12), const Text('Оголошення не публікується автоматично. Воно очікує перевірки дорослим.', style: TextStyle(color: Colors.black54)),
-  ]));
+  );
+
+  Widget dealControl() => Wrap(spacing: 8, runSpacing: 4, children: [
+    for (final (value, label) in const [('sale', 'Продам'), ('exchange', 'Обміняю'), ('gift', 'Подарую')])
+      ChoiceChip(key: ValueKey('toy-deal-$value'), label: Text(label), selected: deal == value,
+        onSelected: editing ? (_) => setState(() => deal = value) : null),
+  ]);
+
+  Widget cityField() => TextField(controller: city, enabled: !loadingCity && editing,
+    decoration: InputDecoration(labelText: 'Місто (без адреси)',
+      border: const OutlineInputBorder(),
+      helperText: loadingCity ? 'Завантажуємо місто родини…' : 'Місто з профілю родини'));
+  Widget categoryField() => DropdownButtonFormField<String>(initialValue: category,
+    decoration: const InputDecoration(labelText: 'Категорія'),
+    items: toyCategories.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+    onChanged: editing ? (v) => setState(() => category = v!) : null);
+  Widget conditionField() => DropdownButtonFormField<String>(initialValue: condition,
+    decoration: const InputDecoration(labelText: 'Стан'),
+    items: const [DropdownMenuItem(value: 'new', child: Text('Нова')),
+      DropdownMenuItem(value: 'used', child: Text('Вживана'))],
+    onChanged: editing ? (v) => setState(() => condition = v!) : null);
+  Widget descriptionField() => TextField(controller: description, enabled: editing,
+    maxLines: 3, decoration: InputDecoration(labelText: 'Опис (за бажанням)',
+      border: const OutlineInputBorder(), suffixIcon: widget.childEntry ? null : mic(description)));
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(widget.childEntry ? 'Додати іграшку'
+        : widget.shelf == null ? 'Нова іграшка' : 'Нова іграшка · полиця ${widget.shelf! + 1}')),
+    body: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
+      if (widget.shelf != null)
+        Text('Полиця ${widget.shelf! + 1}${(widget.shelfLabel ?? '').isEmpty ? '' : ' · ${widget.shelfLabel}'}'),
+      const Text('Ти готуєш оголошення. Інші родини побачать його тільки після схвалення дорослим.'),
+      const SizedBox(height: 12),
+      photoControls(),
+      const SizedBox(height: 12),
+      TextField(controller: title, enabled: editing, maxLength: 80,
+        decoration: InputDecoration(labelText: 'Назва іграшки',
+          border: const OutlineInputBorder(), suffixIcon: widget.childEntry ? null : mic(title))),
+      dealControl(),
+      if (deal == 'sale') ...[
+        const SizedBox(height: 8),
+        TextField(controller: price, enabled: editing, keyboardType: TextInputType.number,
+          maxLength: 10, decoration: const InputDecoration(labelText: 'Ціна, грн')),
+      ],
+      if (!widget.childEntry) ...[
+        const SizedBox(height: 12),
+        descriptionField(),
+      ],
+      const SizedBox(height: 12),
+      cityField(),
+      const SizedBox(height: 12),
+      categoryField(),
+      if (widget.childEntry)
+        ExpansionTile(key: const ValueKey('toy-details-section'),
+          title: const Text('Опис і стан'),
+          children: [descriptionField(), const SizedBox(height: 12), conditionField()])
+      else ...[
+        const SizedBox(height: 12),
+        conditionField(),
+        ExpansionTile(
+          key: const ValueKey('listing-identity-section'),
+          title: const Text('Бренд і артикул'),
+          subtitle: const Text('Необов’язково · для порівняння цін'),
+          childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          children: [ToyIdentityFields(title: title, brand: brand, model: model, enabled: editing)],
+        ),
+      ],
+      const SizedBox(height: 12),
+      FilledButton(key: const ValueKey('toy-send-to-parent'),
+        onPressed: busy || pickingPhoto || loadingCity || dictating != null ? null : save,
+        child: Text(busy ? 'Збереження…' : submission == null ? 'Надіслати батькам' : 'Повторити надсилання')),
+    ])),
+  );
 }
 
 

@@ -22,14 +22,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class ToyTownWorld extends StatefulWidget {
   const ToyTownWorld({super.key, required this.openListings, required this.openParent, this.openShops,
-    this.openParentForShelf, this.openMyListings, this.openPartnerStores, this.openDecorPacks, this.openExchanges, this.openWorkshop, this.openToyIdea, this.openReview, this.openAgreements, this.openChats, this.openOwnListing, this.addShelfToy, this.publishShelfLabels, this.client});
+    this.openParentForShelf, this.openMyListings, this.openPartnerStores, this.openDecorPacks, this.openExchanges, this.openWorkshop, this.openToyIdea, this.openChildListing, this.openReview, this.openAgreements, this.openChats, this.openOwnListing, this.addShelfToy, this.publishShelfLabels, this.client});
   final SupabaseClient? client;
   final VoidCallback openListings;
   final VoidCallback openParent;
   final VoidCallback? openShops, openExchanges, openPartnerStores;
   final ValueChanged<Widget>? openDecorPacks;
   final VoidCallback? openMyListings, openChats, openWorkshop, openAgreements;
-  final Future<void> Function()? openToyIdea, openReview, openParentForShelf;
+  final Future<void> Function()? openToyIdea, openChildListing, openReview, openParentForShelf;
   final Future<void> Function(Listing)? openOwnListing;
   final Future<void> Function(int, {String? label})? addShelfToy;
   final Future<void> Function(String family, List<String> labels)? publishShelfLabels;
@@ -978,6 +978,8 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
                 play: () => showTab(3),
                 search: widget.openListings,
                 family: () => showTab(4),
+                addToy: widget.openChildListing == null ? null
+                    : () => openShopFlow(widget.openChildListing!),
               ),
             ],
             if ((tab == 1 || tab == 4) && legacyProgress != null) ...[
@@ -1072,6 +1074,13 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
               style: Theme.of(context).textTheme.headlineMedium),
             const SizedBox(height: 10),
             ShopAdventureEntrance(hero: questPet(quests.medalEquipped), onPlay: openShopAdventure),
+            if (widget.openChildListing != null) ...[
+              const SizedBox(height: 8),
+              TownHomeLink(key: const ValueKey('play-add-toy'), title: 'Додати іграшку',
+                subtitle: 'Фото й оголошення', icon: Icons.add_a_photo_outlined,
+                tint: const Color(0xffcde8dc),
+                onTap: () => openShopFlow(widget.openChildListing!)),
+            ],
             const SizedBox(height: 12),
             TownPlayBoard(room: openPlayroom, pet: () => showTab(1),
               quests: openQuests, miniGames: () => showTab(5)),

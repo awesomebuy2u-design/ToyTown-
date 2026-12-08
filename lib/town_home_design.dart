@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// The three intents have distinct labels and stay together on small phones.
+/// The main intents stay together on small phones.
 class TownStart extends StatelessWidget {
   const TownStart({
     super.key,
@@ -8,10 +8,12 @@ class TownStart extends StatelessWidget {
     required this.play,
     required this.search,
     required this.family,
+    this.addToy,
   });
 
   final Widget hero;
   final VoidCallback play, search, family;
+  final VoidCallback? addToy;
 
   @override
   Widget build(BuildContext context) => Center(
@@ -74,6 +76,15 @@ class TownStart extends StatelessWidget {
               tint: const Color(0xffcde8dc),
               onTap: search,
             ),
+            if (addToy != null)
+              TownHomeLink(
+                key: const ValueKey('home-add-toy'),
+                title: 'Додати іграшку',
+                subtitle: 'Продати, обміняти або подарувати',
+                icon: Icons.add_a_photo_outlined,
+                tint: const Color(0xffd9dcfb),
+                onTap: addToy,
+              ),
             TownHomeLink(
               key: const ValueKey('home-family'),
               title: 'Для батьків',
