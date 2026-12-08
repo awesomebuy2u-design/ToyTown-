@@ -30,6 +30,7 @@ import 'settlements.dart';
 import 'exchange_workshop.dart';
 import 'exchange_proposal.dart';
 import 'exchange_pair.dart';
+import 'agreement_pair_summary.dart';
 
 SupabaseClient apiFor(BuildContext context) => GuardianScope.of(context)?.client ?? db!;
 
@@ -2239,11 +2240,19 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
   @override
   void initState() { super.initState(); future = loadAgreements(); }
   Future<List<Map<String,dynamic>>> loadAgreements() async {
-    final rows = await apiFor(context).from('exchange_agreements').select('id,conversation_id,listing_id,proposer_family,receiver_family,created_by,status,note,proposer_confirmed_at,receiver_confirmed_at,created_at').order('created_at', ascending:false);
-    final hidden = await apiFor(context).rpc('my_hidden_exchange_agreements');
+    final client = apiFor(context);
+    final userId = db!.auth.currentUser!.id;
+    final rows = await client.from('exchange_agreements').select('id,conversation_id,listing_id,proposer_family,receiver_family,created_by,status,note,proposer_confirmed_at,receiver_confirmed_at,created_at').order('created_at', ascending:false);
+    final hidden = await client.rpc('my_hidden_exchange_agreements');
+    final families = await _listingFamilies(client, userId);
+    if (!mounted || db?.auth.currentUser?.id != userId) return [];
     final hiddenIds = (hidden as List).map((row) => row['agreement_id'].toString()).toSet();
-    return List<Map<String,dynamic>>.from(rows)
-        .where((row) => !hiddenIds.contains(row['id'].toString())).toList();
+    return [
+      for (final row in rows)
+        if (!hiddenIds.contains(row['id'].toString()) &&
+            (families.contains(row['proposer_family']) || families.contains(row['receiver_family'])))
+          {...row, '_outgoing': families.contains(row['proposer_family'])},
+    ];
   }
   Future<void> refresh() async => setState(() { future = loadAgreements(); });
   Future<void> hideAgreement(String id) async {
@@ -2270,16 +2279,134 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
     try { await apiFor(context).rpc(rpc, params: {'target_agreement': id}); await refresh(); }
     catch(e) { if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Дію не виконано: $e'))); }
   }
-  String statusLabel(String s) => switch(s) {'proposed'=>'Очікує відповіді','accepted'=>'Погоджено','completed'=>'Передачу підтверджено обома','rejected'=>'Відхилено','cancelled'=>'Скасовано',_=>s};
+  Future<Listing?> _loadPairToy(AgreementToy toy) async {
+    final scope = GuardianScope.of(context);
+    if (scope == null) return null;
+    final row = await scope.client.from('listings')
+        .select('id,title,photo_path,status')
+        .eq('id', toy.id).eq('family_id', toy.familyId)
+        .eq('status', 'approved').isFilter('deleted_at', null)
+        .neq('category', otherPropertyCategory).maybeSingle();
+    if (!mounted || GuardianScope.of(context)?.client != scope.client) return null;
+    if (row == null) return null;
+    final path = row['photo_path'];
+    final prefix = '${toy.familyId}/';
+    // Never ask to sign a different family's object embedded in a listing.
+    final validPath = path is String && path.startsWith(prefix) &&
+        RegExp(r'^[a-zA-Z0-9_.-]+$').hasMatch(path.substring(prefix.length)) &&
+        !path.substring(prefix.length).startsWith('.');
+    return Listing.fromMap({...row, 'photo_path': validPath ? path : null});
+  }
+
+  Future<String> _signPairPhoto(String path) async {
+    if (!mounted) return '';
+    final scope = GuardianScope.of(context);
+    if (scope == null) return '';
+    return scope.client.storage.from('listing-images').createSignedUrl(path, 60);
+  }
+
+  String statusLabel(String status) => switch (status) {
+    'proposed' => 'Очікує відповіді',
+    'accepted' => 'Погоджено',
+    'completed' => 'Передачу підтверджено обома',
+    'rejected' => 'Відхилено',
+    'cancelled' => 'Скасовано',
+    _ => status,
+  };
+
+  Widget agreementCard(Map<String, dynamic> row) {
+    final status = row['status'] as String;
+    final outgoing = row['_outgoing'] == true;
+    final id = row['id'].toString();
+    final proposerConfirmed = row['proposer_confirmed_at'] != null;
+    final receiverConfirmed = row['receiver_confirmed_at'] != null;
+    final active = status == 'proposed' || status == 'accepted';
+    final done = const ['completed', 'cancelled', 'rejected'].contains(status);
+    final pair = AgreementPairReference.fromRow(row);
+    final created = DateTime.tryParse(row['created_at'].toString());
+    return Card(
+      key: ValueKey('agreement-$id'),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.handshake_outlined, color: Color(0xFF6C63D9)),
+            const SizedBox(width: 8),
+            Expanded(child: Text(statusLabel(status),
+              style: const TextStyle(fontWeight: FontWeight.bold))),
+          ]),
+          const SizedBox(height: 8),
+          if (pair != null)
+            AgreementPairSummary(
+              key: ValueKey('agreement-pair-$id'),
+              reference: pair,
+              outgoing: outgoing,
+              showPhotos: active,
+              loadToy: _loadPairToy,
+              signPhoto: _signPairPhoto,
+            )
+          else
+            Text(row['note'] as String? ?? 'Домовленість щодо іграшки'),
+          if (created != null) ...[
+            const SizedBox(height: 6),
+            Text('Створено: ${MaterialLocalizations.of(context).formatCompactDate(created.toLocal())}',
+              style: const TextStyle(color: Colors.black54, fontSize: 12)),
+          ],
+          if (status == 'proposed' && !outgoing)
+            Align(alignment: Alignment.centerRight, child: Wrap(spacing: 8, children: [
+              TextButton(onPressed: () => act(id, 'reject_exchange_agreement'), child: const Text('Відхилити')),
+              FilledButton(onPressed: () => act(id, 'accept_exchange_agreement'), child: const Text('Погодити')),
+            ])),
+          if (status == 'accepted' && !(outgoing ? proposerConfirmed : receiverConfirmed))
+            Align(alignment: Alignment.centerRight, child: FilledButton.tonal(
+              onPressed: () => act(id, 'confirm_exchange_handover'),
+              child: const Text('Підтвердити передачу'),
+            )),
+          if (active && !proposerConfirmed && !receiverConfirmed)
+            TextButton(onPressed: () => act(id, 'cancel_exchange_agreement'),
+              child: const Text('Скасувати домовленість')),
+          if (done)
+            Align(alignment: Alignment.centerRight, child: TextButton.icon(
+              key: ValueKey('hide-agreement-$id'), onPressed: () => hideAgreement(id),
+              icon: const Icon(Icons.delete_outline), label: const Text('Прибрати зі списку'),
+            )),
+          if (status == 'accepted')
+            Text('Підтвердження: ваша родина — ${(outgoing ? proposerConfirmed : receiverConfirmed) ? 'так' : 'очікується'}; інша родина — ${(outgoing ? receiverConfirmed : proposerConfirmed) ? 'так' : 'очікується'}',
+              style: const TextStyle(fontSize: 12, color: Colors.black54)),
+        ]),
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => FutureBuilder<List<Map<String,dynamic>>>(future:future,builder:(context,snap) {
-    if(snap.hasError) return Center(child:Padding(padding:const EdgeInsets.all(20),child:Text('Не вдалося завантажити домовленості: ${snap.error}')));
-    if(!snap.hasData) return const Center(child:CircularProgressIndicator());
-    final rows=snap.data!;
-    return RefreshIndicator(onRefresh:refresh,child:rows.isEmpty
-      ? ListView(children:const [SizedBox(height:110),EmptyState(icon:Icons.handshake_outlined,title:'Домовленостей ще немає',subtitle:'У приватному чаті натисніть значок рукостискання, щоб надіслати пропозицію.')])
-      : ListView(padding:const EdgeInsets.all(16),children:[const Text('Домовленості родини',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),const SizedBox(height:6),const Text('Підтверджуйте передачу лише після фактичної зустрічі дорослих у безпечному громадському місці.'),const SizedBox(height:14),...rows.map((a){final status=a['status'] as String;final mine=a['created_by']==db!.auth.currentUser!.id;return Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(children:[const Icon(Icons.handshake_outlined,color:Color(0xFF6C63D9)),const SizedBox(width:8),Expanded(child:Text(statusLabel(status),style:const TextStyle(fontWeight:FontWeight.bold)))]),const SizedBox(height:8),Text(a['note']??'Домовленість щодо іграшки'),const SizedBox(height:6),Text('Створено: ${a['created_at'].toString().substring(0,10)}',style:const TextStyle(color:Colors.black54,fontSize:12)),if(status=='proposed'&&!mine) Align(alignment:Alignment.centerRight,child:Wrap(spacing:8,children:[TextButton(onPressed:()=>act(a['id'].toString(),'reject_exchange_agreement'),child:const Text('Відхилити')),FilledButton(onPressed:()=>act(a['id'].toString(),'accept_exchange_agreement'),child:const Text('Погодити'))])),if(status=='accepted'&&((mine&&a['proposer_confirmed_at']==null)||(!mine&&a['receiver_confirmed_at']==null))) Align(alignment:Alignment.centerRight,child:FilledButton.tonal(onPressed:()=>act(a['id'].toString(),'confirm_exchange_handover'),child:const Text('Підтвердити передачу'))),if((status=='proposed'||status=='accepted')&&a['proposer_confirmed_at']==null&&a['receiver_confirmed_at']==null) TextButton(onPressed:()=>act(a['id'].toString(),'cancel_exchange_agreement'),child:const Text('Скасувати домовленість')),if(const ['completed','cancelled','rejected'].contains(status)) Align(alignment:Alignment.centerRight,child:TextButton.icon(key:ValueKey('hide-agreement-${a['id']}'),onPressed:()=>hideAgreement(a['id'].toString()),icon:const Icon(Icons.delete_outline),label:const Text('Прибрати зі списку'))),if(status=='accepted') Text('Підтвердження: ${a['proposer_confirmed_at']==null?'ініціатор — очікується':'ініціатор — так'}; ${a['receiver_confirmed_at']==null?'інша родина — очікується':'інша родина — так'}',style:const TextStyle(fontSize:12,color:Colors.black54))])));})]));
-  });
+  Widget build(BuildContext context) => FutureBuilder<List<Map<String, dynamic>>>(
+    future: future,
+    builder: (context, snap) {
+      if (snap.hasError) return Center(child: Padding(padding: const EdgeInsets.all(20),
+        child: TextButton(onPressed: refresh, child: const Text('Не вдалося завантажити домовленості. Повторити'))));
+      final rows = snap.data;
+      if (rows == null) return const Center(child: CircularProgressIndicator());
+      return RefreshIndicator(onRefresh: refresh, child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        itemCount: rows.length + 1,
+        itemBuilder: (context, index) {
+          if (index > 0) return Padding(padding: const EdgeInsets.only(bottom: 8),
+            child: agreementCard(rows[index - 1]));
+          if (rows.isEmpty) return const Padding(padding: EdgeInsets.only(top: 100),
+            child: EmptyState(icon: Icons.handshake_outlined, title: 'Домовленостей ще немає',
+              subtitle: 'Надіслані й отримані пропозиції з’являться тут.'));
+          return const Padding(padding: EdgeInsets.only(bottom: 14), child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Домовленості родини', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+              SizedBox(height: 6),
+              Text('Підтверджуйте передачу лише після фактичної зустрічі дорослих у громадському місці.'),
+            ],
+          ));
+        },
+      ));
+    },
+  );
 }
 
 class MapScreen extends StatelessWidget {

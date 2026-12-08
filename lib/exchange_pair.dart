@@ -12,11 +12,14 @@ class ExchangePair {
   final Listing wanted, offered;
 
   String get note => [
-        'Хочу отримати: ${String.fromCharCodes(wanted.title.runes.take(90))}',
-        'Пропоную натомість: ${String.fromCharCodes(offered.title.runes.take(90))}',
+        'Хочу отримати: ${exchangeTitle(wanted.title)}',
+        'Пропоную натомість: ${exchangeTitle(offered.title)}',
         'ID запропонованого оголошення: ${offered.id}',
       ].join('\n');
 }
+
+String exchangeTitle(String title) => String.fromCharCodes(
+    title.trim().replaceAll(RegExp(r'\s+'), ' ').runes.take(90));
 
 class ExchangePairDialog extends StatefulWidget {
   const ExchangePairDialog({
@@ -170,21 +173,26 @@ class ExchangePairPreview extends StatelessWidget {
     required this.wanted,
     required this.offered,
     required this.signPhoto,
+    this.wantedHeading = 'Хочу отримати',
+    this.offeredHeading = 'Віддаю',
+    this.animate = true,
   });
 
   final Listing wanted;
   final Listing? offered;
   final ExchangePhotoLoader signPhoto;
+  final String wantedHeading, offeredHeading;
+  final bool animate;
 
   @override
   Widget build(BuildContext context) {
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final reduce = !animate || MediaQuery.disableAnimationsOf(context);
     final palette = Theme.of(context).colorScheme;
     return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
       Expanded(
           child: _SwapCard(
               key: const ValueKey('swap-wanted-card'),
-              heading: 'Хочу отримати',
+              heading: wantedHeading,
               item: wanted,
               signPhoto: signPhoto)),
       const SizedBox(width: 5),
@@ -213,7 +221,7 @@ class ExchangePairPreview extends StatelessWidget {
       Expanded(
           child: _SwapCard(
               key: const ValueKey('swap-offered-card'),
-              heading: 'Віддаю',
+              heading: offeredHeading,
               item: offered,
               signPhoto: signPhoto)),
     ]);
@@ -246,7 +254,9 @@ class _SwapCard extends StatelessWidget {
           SizedBox(
               height: 74,
               child: _SwapPhoto(
-                  key: ValueKey(item?.id), item: item, signPhoto: signPhoto)),
+                  key: ValueKey((item?.id, item?.photoPath)),
+                  item: item,
+                  signPhoto: signPhoto)),
           const SizedBox(height: 4),
           Text(item?.title ?? 'Обери нижче',
               textAlign: TextAlign.center,
