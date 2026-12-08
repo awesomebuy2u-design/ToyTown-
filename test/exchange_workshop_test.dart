@@ -78,7 +78,7 @@ void main() {
     expect(find.text('Кубики'), findsNothing);
     await tester.tap(find.text('Переглянути оголошення'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Попросити дорослого домовитися'));
+    await tester.tap(find.text('Запропонувати обмін'));
     expect(requested?.id, 'a');
     expect(find.text('Обговорити обмін'), findsNothing);
   });

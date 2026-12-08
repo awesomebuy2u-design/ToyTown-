@@ -29,6 +29,7 @@ import 'partner_offers_screen.dart';
 import 'settlements.dart';
 import 'exchange_workshop.dart';
 import 'exchange_proposal.dart';
+import 'exchange_pair.dart';
 
 SupabaseClient apiFor(BuildContext context) => GuardianScope.of(context)?.client ?? db!;
 
@@ -202,18 +203,39 @@ class SetupScreen extends StatelessWidget {
 
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key, this.initialTab = 0, this.shops = false, this.browsing = false,
-    this.exchangeFirst = false, this.contactListing, this.labelRequest, this.partners = false, this.compareListing, this.decorPacksPet, this.linkedListingId, this.linkedContact = false, this.childListing = false});
+    this.exchangeFirst = false, this.contactListing, this.labelRequest, this.partners = false, this.compareListing, this.decorPacksPet, this.linkedListingId, this.linkedContact = false, this.childListing = false,
+    this.exchangePair, this.exchangeOwner});
   final int initialTab;
   final bool shops, browsing, exchangeFirst, partners, childListing;
   final Widget? decorPacksPet;
   final Listing? contactListing, compareListing;
   final String? linkedListingId;
   final bool linkedContact;
+  final ExchangePair? exchangePair;
+  final String? exchangeOwner;
   final ({String family, List<String> labels})? labelRequest;
 
-  void openContactForAdult(BuildContext context, Listing item) {
-    Navigator.of(context).push<void>(MaterialPageRoute(
-      builder: (_) => AuthGate(contactListing: item),
+  Future<void> openContactForAdult(BuildContext context, Listing item) async {
+    final account = db!;
+    final userId = account.auth.currentUser?.id;
+    if (item.dealType != 'exchange' || userId == null) {
+      await Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => AuthGate(contactListing: item),
+      ));
+      return;
+    }
+    final pair = await showDialog<ExchangePair>(
+      context: context,
+      useRootNavigator: false,
+      builder: (_) => ExchangePairDialog(
+        wanted: item,
+        loadOwnToys: () => _myExchangeToys(account, userId, excluding: item.id),
+        signPhoto: (path) => account.storage.from('listing-images').createSignedUrl(path, 60),
+      ),
+    );
+    if (!context.mounted || pair == null || account.auth.currentUser?.id != userId) return;
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) => AuthGate(exchangePair: pair, exchangeOwner: userId),
     ));
   }
 
@@ -227,6 +249,11 @@ class AuthGate extends StatelessWidget {
     stream: db!.auth.onAuthStateChange,
     builder: (context, snapshot) {
       final session = db!.auth.currentSession;
+      if (exchangePair != null && session?.user.id != exchangeOwner) {
+        return Scaffold(appBar: AppBar(), body: const Center(
+          child: Text('Акаунт змінився. Відкрийте пропозицію знову.'),
+        ));
+      }
       if (session == null) {
         return childListing
             ? const AuthScreen(familyListing: true)
@@ -267,6 +294,15 @@ class AuthGate extends StatelessWidget {
           authOptions: const AuthClientOptions(autoRefreshToken: false),
           accessToken: () async => db!.auth.currentSession?.accessToken),
         home: (context) {
+          if (exchangePair case final pair?) {
+            final scope = GuardianScope.of(context)!;
+            return ExchangePairReview(
+              pair: pair,
+              signPhoto: (path) => scope.client.storage.from('listing-images').createSignedUrl(path, 60),
+              send: () => _sendReviewedPair(context, scope, exchangeOwner!, pair),
+              close: scope.close,
+            );
+          }
           final request = labelRequest;
           if (request != null) {
             final guardian = GuardianScope.of(context)!;
@@ -313,6 +349,71 @@ class AuthGate extends StatelessWidget {
         });
     },
   );
+}
+
+Future<List<String>> _listingFamilies(SupabaseClient client, String userId) async {
+  final rows = await client.from('family_members').select('family_id').eq('user_id', userId);
+  return rows.map((row) => row['family_id'] as String).toList(growable: false);
+}
+
+const _swapFields = 'id,title,category,status,deal_type,photo_path';
+
+Future<List<Listing>> _myExchangeToys(SupabaseClient account, String userId, {
+  required String excluding,
+}) async {
+  final families = await _listingFamilies(account, userId);
+  if (account.auth.currentUser?.id != userId || families.isEmpty) return [];
+  final toys = <Listing>[];
+  const perPage = 60;
+  for (var offset = 0; ; offset += perPage) {
+    final rows = await account.from('listings').select(_swapFields)
+        .inFilter('family_id', families)
+        .eq('status', 'approved').isFilter('deleted_at', null)
+        .neq('category', otherPropertyCategory).neq('id', excluding)
+        .order('created_at', ascending: false).order('id')
+        .range(offset, offset + perPage - 1);
+    if (account.auth.currentUser?.id != userId) return [];
+    toys.addAll(rows.map(Listing.fromMap));
+    if (rows.length < perPage) return toys;
+  }
+}
+
+Future<void> _sendReviewedPair(BuildContext context, GuardianScope scope,
+    String userId, ExchangePair pair) async {
+  void requireGuardian() {
+    if (!context.mounted || GuardianScope.of(context)?.client != scope.client ||
+        db?.auth.currentUser?.id != userId) {
+      throw StateError('Guardian approval is no longer active');
+    }
+  }
+
+  requireGuardian();
+  final api = scope.client;
+  final families = await _listingFamilies(api, userId);
+  requireGuardian();
+  if (families.isEmpty || pair.wanted.id == pair.offered.id) {
+    throw StateError('No eligible family toy');
+  }
+  final offered = await api.from('listings').select('id,title,photo_path')
+      .eq('id', pair.offered.id).inFilter('family_id', families)
+      .eq('status', 'approved').isFilter('deleted_at', null)
+      .neq('category', otherPropertyCategory).maybeSingle();
+  requireGuardian();
+  final wanted = await api.from('public_listings').select('id,title,photo_path')
+      .eq('id', pair.wanted.id).eq('deal_type', 'exchange').maybeSingle();
+  requireGuardian();
+  if (offered == null || wanted == null ||
+      offered['title'] != pair.offered.title || offered['photo_path'] != pair.offered.photoPath ||
+      wanted['title'] != pair.wanted.title || wanted['photo_path'] != pair.wanted.photoPath) {
+    throw StateError('One of the toys changed or is no longer available');
+  }
+  final conversation = await api.rpc('start_listing_conversation',
+      params: {'target_listing': pair.wanted.id});
+  requireGuardian();
+  await api.rpc('create_exchange_agreement', params: {
+    'target_conversation': conversation,
+    'agreement_note': pair.note,
+  });
 }
 
 class AuthScreen extends StatefulWidget {
@@ -711,7 +812,8 @@ class _CatalogScreenState extends State<CatalogScreen>
                                   builder: (_) => Scaffold(
                                     appBar: AppBar(
                                         title: const Text('Мапа України')),
-                                    body: MapScreen(readOnly: widget.readOnly),
+                                    body: MapScreen(readOnly: widget.readOnly,
+                                      requestGuardianContact: widget.requestGuardianContact),
                                   ),
                                 )),
                                 icon: const Icon(Icons.map_outlined),
@@ -1298,7 +1400,7 @@ class _ListingDetailsState extends State<ListingDetails>
               FilledButton.icon(
                 onPressed: () => widget.requestGuardianContact!(item),
                 icon: const Icon(Icons.family_restroom),
-                label: const Text('Попросити дорослого домовитися'),
+                label: const Text('Запропонувати обмін'),
               ),
             if (widget.canContact && !ownsListing)
               FilledButton.icon(
@@ -2181,7 +2283,8 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
 }
 
 class MapScreen extends StatelessWidget {
-  const MapScreen({super.key, this.readOnly = false});
+  const MapScreen({super.key, this.readOnly = false, this.requestGuardianContact});
+  final ValueChanged<Listing>? requestGuardianContact;
   final bool readOnly;
 
   @override
@@ -2189,12 +2292,15 @@ class MapScreen extends StatelessWidget {
     key: ValueKey(db!.auth.currentUser?.id),
     accountId: db!.auth.currentUser?.id,
     repository: SupabaseFamilyShopsRepository(db!),
-    detailsBuilder: (item) => ListingDetails(item: item, canContact: !readOnly, readOnly: readOnly, showComparison: true),
-    listingBuilder: (item) => ListingCard(item: item, readOnly: readOnly),
+    detailsBuilder: (item) => ListingDetails(item: item, canContact: !readOnly, readOnly: readOnly, showComparison: true,
+      requestGuardianContact: requestGuardianContact),
+    listingBuilder: (item) => ListingCard(item: item, readOnly: readOnly,
+      requestGuardianContact: requestGuardianContact),
     openCityListings: (city) => Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => Scaffold(
         appBar: AppBar(title: Text('Іграшки · $city')),
-        body: CatalogScreen(readOnly: readOnly, city: city),
+        body: CatalogScreen(readOnly: readOnly, city: city,
+          requestGuardianContact: requestGuardianContact),
       ),
     )),
   );
