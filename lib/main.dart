@@ -23,6 +23,7 @@ import 'family_shops_map.dart';
 import 'content_actions.dart';
 import 'app_version.dart';
 import 'guardian_portal.dart';
+import 'parent_hub.dart';
 import 'chat_push.dart';
 import 'partner_offers_screen.dart';
 import 'settlements.dart';
@@ -360,51 +361,108 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 class _HomeShellState extends State<HomeShell> {
-  late int index = widget.initialTab;
-  final pages = const [CatalogScreen(), MyShopScreen(), ModerationScreen(), MapScreen(), FamilyScreen(), ChatsScreen(), AgreementsScreen()];
-  static const sections = <(String, IconData)>[
-    ('Каталог', Icons.storefront_outlined),
-    ('Мої оголошення', Icons.toys_outlined),
-    ('Погодження оголошень', Icons.fact_check_outlined),
-    ('Мапа', Icons.map_outlined),
-    ('Родина', Icons.family_restroom_outlined),
-    ('Повідомлення', Icons.chat_bubble_outline),
-    ('Угоди й обміни', Icons.handshake_outlined),
-  ];
+  static const pages = [CatalogScreen(), MyShopScreen(), ModerationScreen(), MapScreen(), FamilyScreen(), ChatsScreen(), AgreementsScreen()];
+  static const sections = ['Каталог', 'Мої оголошення', 'На перевірці', 'Мапа України', 'Родина та налаштування', 'Повідомлення', 'Угоди й обміни'];
+  late int? index = widget.initialTab == 0 ? null : widget.initialTab;
+  bool more = false;
+  bool signingOut = false;
+  int refreshListings = 0;
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(leading: IconButton(tooltip: 'Заблокувати кабінет', icon: const Icon(Icons.lock_outline),
-      onPressed: GuardianScope.of(context)?.close), title: Text(sections[index].$1), actions: [
-      PopupMenuButton<int>(
-        tooltip: 'Розділи для батьків',
-        icon: const Icon(Icons.menu_rounded),
-        onSelected: (value) async {
-          if (value == -1) {
-            final account = db!;
-            await clearChatPushForLogout(account);
-            await account.auth.signOut();
-          } else {
-            setState(() => index = value);
+  void open(int section) => setState(() { index = section; more = false; });
+  void backToHub() => setState(() { index = null; more = false; });
+
+  Future<void> addListing() async {
+    final account = db;
+    final user = account?.auth.currentUser;
+    final scoped = GuardianScope.of(context)?.client;
+    if (user == null || scoped == null || account == null) return;
+    final listingId = const Uuid().v4();
+    final published = await Navigator.of(context).push<bool>(MaterialPageRoute(
+      builder: (routeContext) => ParentListingForm(
+        prefillCity: () async {
+          final data = await account.rpc('my_family_city');
+          return data is String ? data : null;
+        },
+        validCity: (city) async => (await SettlementIndex.shared).containsCity(city),
+        publish: (input) async {
+          bool canPublish() => routeContext.mounted &&
+            identical(GuardianScope.of(routeContext)?.client, scoped) &&
+            account.auth.currentUser?.id == user.id;
+          if (!canPublish()) throw StateError('Parent access expired');
+          final member = await scoped.from('family_members').select('family_id')
+            .eq('user_id', user.id).maybeSingle();
+          if (!canPublish()) throw const FormatException('Відкрийте батьківський кабінет знову.');
+          if (member == null) throw const FormatException('Спочатку заповніть профіль у розділі «Родина та налаштування».');
+          final familyId = member['family_id'] as String;
+          await scoped.from('listings').upsert(input.draft(listingId, familyId),
+            onConflict: 'id', ignoreDuplicates: true);
+          if (!canPublish()) return ParentPublishResult.pending;
+          try {
+            final row = await scoped.from('listings').select('status').eq('id', listingId)
+              .eq('family_id', familyId).maybeSingle();
+            if (row?['status'] == 'approved') return ParentPublishResult.published;
+            if (row?['status'] != 'pending' || !canPublish()) return ParentPublishResult.pending;
+            await scoped.rpc('approve_listing', params: {
+              'target_listing': listingId, 'approve': true, 'note': 'Опубліковано дорослим у застосунку',
+            });
+            final latest = await scoped.from('listings').select('status').eq('id', listingId)
+              .eq('family_id', familyId).maybeSingle();
+            return latest?['status'] == 'approved'
+              ? ParentPublishResult.published : ParentPublishResult.pending;
+          } catch (_) {
+            return ParentPublishResult.pending;
           }
         },
-        itemBuilder: (context) => [
-          for (final (i, section) in sections.indexed)
-            PopupMenuItem(value: i, child: Row(children: [
-              Icon(i == index ? Icons.check_rounded : section.$2),
-              const SizedBox(width: 12),
-              Flexible(child: Text(section.$1)),
-            ])),
-          const PopupMenuDivider(),
-          const PopupMenuItem(value: -1, child: Text('Вийти з акаунта')),
-        ],
       ),
-    ]),
-    body: pages[index],
-    floatingActionButton: index == 1 ? FloatingActionButton.extended(
-      onPressed: () => Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<bool>(builder: (_) => const AddListingScreen())),
-      icon: const Icon(Icons.add), label: const Text('Додати іграшку')) : null,
-  );
+    ));
+    if (mounted && published == true) {
+      setState(() { index = 1; more = false; refreshListings++; });
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Оголошення опубліковано.')));
+    }
+  }
+
+  Future<void> signOut() async {
+    final account = db;
+    if (account == null || signingOut) return;
+    setState(() => signingOut = true);
+    try {
+      await clearChatPushForLogout(account);
+      await account.auth.signOut();
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Не вдалося вийти з акаунта. Спробуйте ще раз.')));
+    } finally {
+      if (mounted) setState(() => signingOut = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final active = index;
+    return PopScope(
+      canPop: active == null && !more,
+      onPopInvokedWithResult: (popped, _) { if (!popped && (active != null || more)) backToHub(); },
+      child: Scaffold(
+        appBar: AppBar(
+          leading: active != null || more ? BackButton(onPressed: backToHub) : null,
+          title: Text(active != null ? sections[active] : more ? 'Інші розділи' : 'Кабінет батьків'),
+          actions: [IconButton(tooltip: 'Заблокувати кабінет', icon: const Icon(Icons.lock_outline),
+            onPressed: GuardianScope.of(context)?.close)],
+        ),
+        body: active != null
+          ? KeyedSubtree(key: ValueKey((active, refreshListings)), child: pages[active])
+          : more
+            ? ListView(padding: const EdgeInsets.symmetric(horizontal: 16), children: [
+                for (final (i, icon) in const [(4, Icons.family_restroom_outlined), (0, Icons.storefront_outlined), (3, Icons.map_outlined)])
+                  ListTile(leading: Icon(icon), title: Text(sections[i]), trailing: const Icon(Icons.chevron_right),
+                    onTap: () => open(i)),
+                const Divider(),
+                ListTile(leading: const Icon(Icons.logout), title: const Text('Вийти з акаунта'),
+                  onTap: signingOut ? null : signOut),
+              ])
+            : ParentHub(addListing: addListing, open: open, more: () => setState(() => more = true)),
+      ),
+    );
+  }
 }
 
 
@@ -485,8 +543,12 @@ class _CatalogScreenState extends State<CatalogScreen>
     future = load();
   }
 
-  Future<List<Listing>> load() =>
-      widget.loadListings?.call() ?? fetchListings(context);
+  Future<List<Listing>> load() async {
+    final items = await (widget.loadListings?.call() ?? fetchListings(context));
+    return widget.readOnly
+        ? items.where((item) => item.category != otherPropertyCategory).toList()
+        : items;
+  }
 
   Future<void> refresh() async {
     final updated = load();
@@ -686,7 +748,7 @@ class _CatalogScreenState extends State<CatalogScreen>
                               border: OutlineInputBorder(),
                               contentPadding: EdgeInsets.symmetric(
                                   horizontal: 10, vertical: 8)),
-                          items: ['Усі категорії', ...toyCategories]
+                          items: ['Усі категорії', ...toyCategories, if (!widget.readOnly) otherPropertyCategory]
                               .map((v) => DropdownMenuItem(
                                   value: v,
                                   child:
