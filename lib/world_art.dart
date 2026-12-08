@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show TickerCanceled, TickerFuture;
+import 'living_pet.dart';
 import 'pet_wardrobe.dart';
 
 enum PetRoom {
@@ -17,7 +18,7 @@ enum PetRoom {
   final IconData feature;
 }
 
-/// Raster fur sprites with lightweight transforms; no video/network dependency.
+/// Interactive, depth-staged pet room. Still portraits elsewhere stay static.
 class PetScene extends StatefulWidget {
   const PetScene({super.key, required this.kind, required this.name, required this.grown,
     required this.hat, required this.bow, required this.outfit,
@@ -34,7 +35,7 @@ class PetScene extends StatefulWidget {
   State<PetScene> createState() => _PetSceneState();
 }
 class _PetSceneState extends State<PetScene> with TickerProviderStateMixin {
-  late final idle = AnimationController(vsync: this, duration: const Duration(milliseconds: 2600));
+  late final idle = AnimationController(vsync: this, duration: const Duration(milliseconds: 5600));
   late final delight = AnimationController(vsync: this, duration: const Duration(milliseconds: 850));
   static const _tricks = [
     ('hop', 'Стрибни', Icons.arrow_upward_rounded),
@@ -42,6 +43,23 @@ class _PetSceneState extends State<PetScene> with TickerProviderStateMixin {
     ('turn', 'Покрутись', Icons.refresh_rounded),
   ];
   String _action = 'stroke';
+  double _dragLook = 0;
+  bool _tracking = false;
+
+  void _follow(DragUpdateDetails details, double width) {
+    if (MediaQuery.disableAnimationsOf(context) || width <= 0) return;
+    setState(() {
+      _tracking = true;
+      _dragLook = ((details.localPosition.dx / width - .5) * 2.5)
+          .clamp(-1.0, 1.0);
+    });
+  }
+
+  void _release() {
+    if (!_tracking) return;
+    setState(() => _tracking = false);
+    _react('follow');
+  }
 
   TickerFuture _react(String action) {
     setState(() => _action = action);
@@ -63,7 +81,7 @@ class _PetSceneState extends State<PetScene> with TickerProviderStateMixin {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (MediaQuery.disableAnimationsOf(context)) { idle.stop(); }
-    else if (!idle.isAnimating) { idle.repeat(reverse: true); }
+    else if (!idle.isAnimating) { idle.repeat(); }
   }
   @override
   void didUpdateWidget(covariant PetScene oldWidget) {
@@ -107,26 +125,44 @@ class _PetSceneState extends State<PetScene> with TickerProviderStateMixin {
   Widget _buildScene(BuildContext context) => Semantics(
     label: '${widget.name}, ${switch (widget.kind) { 'cat' => 'котик', 'bunny' => 'зайчик', 'capybara' => 'капібара', _ => 'песик' }}. Натисніть, щоб погладити.',
     button: true,
-    child: GestureDetector(onTap: () => _react('stroke'),
-      child: Container(height: widget.showTricks ? 272 : 320, clipBehavior: Clip.antiAlias,
+    child: LayoutBuilder(builder: (context, bounds) => GestureDetector(
+      onTap: () => _react('stroke'),
+      onHorizontalDragUpdate: (details) => _follow(details, bounds.maxWidth),
+      onHorizontalDragEnd: (_) => _release(),
+      onHorizontalDragCancel: _release,
+      child: Container(width: double.infinity, height: widget.showTricks ? 286 : 320, clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(borderRadius: BorderRadius.circular(32),
           gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
             colors: [widget.room.top, widget.room.bottom])),
         child: AnimatedBuilder(
           animation: Listenable.merge([idle, delight]),
-          child: PetPortrait(kind: widget.kind, hat: widget.hat, bow: widget.bow, outfit: widget.outfit, medal: widget.medal,
-            headwear: widget.headwear, neckwear: widget.neckwear, grounded: false),
-          builder: (context, portrait) {
+          builder: (context, _) {
           final reduced = MediaQuery.disableAnimationsOf(context);
-          final breathe = reduced ? 0.0 : math.sin(idle.value * math.pi);
+          final phase = idle.value;
+          final breathe = reduced ? 0.0 : .5 - .5 * math.cos(phase * math.pi * 4);
+          double blinkAt(double time, double width) =>
+              math.max(0.0, 1 - (phase - time).abs() / width);
+          final blink = reduced ? 0.0 : math.max(
+            math.max(blinkAt(.27, .023), blinkAt(.77, .023)),
+            _action == 'stroke' && delight.isAnimating
+                ? math.max(0.0, 1 - (delight.value - .30).abs() / .16) : 0.0,
+          );
+          final ears = reduced ? 0.0 : math.sin(phase * math.pi * 6) *
+              math.pow(blinkAt(.59, .10), 2);
+          final turning = !reduced && _action == 'turn' && delight.isAnimating;
+          final turnLook = math.sin(delight.value * math.pi * 2) *
+              math.sin(delight.value * math.pi);
+          final look = reduced ? 0.0 : _tracking ? _dragLook
+              : turning ? turnLook
+              : _action == 'follow' && delight.isAnimating
+                  ? _dragLook * (1 - Curves.easeOut.transform(delight.value))
+                  : math.sin(phase * math.pi * 2) * .28;
           final progress = delight.value;
           final pulse = reduced ? 0.0 : math.sin(progress * math.pi);
           final sway = (reduced ? 0.0 : math.sin(progress * math.pi * 4)) * pulse;
           final hop = math.sin(progress * math.pi * 2).abs() * pulse;
-          final turn = !reduced && _action == 'turn'
-              ? math.cos(Curves.easeInOut.transform(progress) * math.pi * 2)
-              : 1.0;
-          final profile = turn.sign * math.max(.16, turn.abs());
+          // Peek left and right instead of flipping the whole texture edge-on.
+          final profile = 1 - (turning ? turnLook.abs() * .13 : look.abs() * .045);
           final (x, y, tilt, stretch, icon) = switch (_action) {
             'hop' => (0.0, pulse * (widget.kind == 'bunny' ? -38 : -29),
               0.0, .045 * pulse, Icons.arrow_upward_rounded),
@@ -138,23 +174,35 @@ class _PetSceneState extends State<PetScene> with TickerProviderStateMixin {
             'play' => (sway * 8, -hop * (widget.kind == 'bunny' ? 32 : 24), .14 * sway,
               .04 * hop, Icons.sports_tennis_rounded),
             'brush' => (sway * 7, 0.0, -.11 * sway, 0.0, Icons.auto_awesome_rounded),
+            'follow' => (0.0, 0.0, 0.0, 0.0, Icons.visibility_rounded),
             'dress' => (sway * 4, pulse * -5, .13 * sway, .02 * pulse, Icons.checkroom_rounded),
             'care' => (0.0, pulse * -9, -.08 * pulse, .018 * pulse, Icons.pets_rounded),
             _ => (0.0, pulse * -5, .09 * pulse, .02 * pulse, Icons.favorite_rounded),
           };
           final fit = _PetFit.of(widget.kind);
           final petSize = math.min(widget.showTricks ? 230.0 : 290.0,
-            math.max(0.0, MediaQuery.sizeOf(context).width - 56));
+            math.max(0.0, bounds.maxWidth - 18));
           final groundSize = petSize * (widget.grown ? 1.0 : .94);
-          final sceneHeight = widget.showTricks ? 272.0 : 320.0;
+          final sceneHeight = widget.showTricks ? 286.0 : 320.0;
           final shadowCenter = sceneHeight / 2 + 4
             + groundSize * (fit.paws.dy / 300 - .5);
-          final shadowHeight = groundSize * .10;
+          final shadowHeight = groundSize * .13;
+          final sideStep = _tracking || (_action == 'follow' && delight.isAnimating)
+              ? look * 21 : 0.0;
+          final poseScale = widget.grown ? 1.0 : .94;
+          final landing = !reduced && _action == 'hop' && delight.isAnimating
+              ? math.max(0.0, 1 - (progress - .89).abs() / .10) : 0.0;
+          final nod = pulse * switch (_action) {
+            'feed' || 'bow' => 1.0,
+            'stroke' || 'care' => -.40,
+            _ => 0.0,
+          };
           final floorTint = Color.lerp(widget.room.floor, const Color(0xff382a3a), .72)!;
           return Stack(alignment: Alignment.center, children: [
             Positioned(bottom: 0, left: 0, right: 0, height: 70,
               child: DecoratedBox(decoration: BoxDecoration(
-                color: widget.room.floor,
+                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                  colors: [widget.room.floor, Color.lerp(widget.room.floor, const Color(0xff714b53), .18)!]),
                 borderRadius: const BorderRadius.vertical(top: Radius.elliptical(300, 50)),
               ))),
             Positioned(top: 28, left: 22,
@@ -178,10 +226,21 @@ class _PetSceneState extends State<PetScene> with TickerProviderStateMixin {
                 Positioned(top: y, right: x,
                   child: Icon(Icons.star_rounded, size: size, color: const Color(0xffffe3a7))),
             ],
+            Positioned(top: shadowCenter - groundSize * .13,
+              width: groundSize * .98, height: groundSize * .27,
+              child: IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(100),
+                gradient: RadialGradient(
+                  colors: [const Color(0xfffce9b9).withValues(alpha: .52),
+                    const Color(0xfffce9b9).withValues(alpha: 0)],
+                  radius: .57,
+                ),
+              ))),
+            ),
             Positioned(top: shadowCenter - shadowHeight / 2,
               width: groundSize * fit.shadowWidth / 300, height: shadowHeight,
               child: Transform.translate(
-                offset: Offset(x * .72, 0),
+                offset: Offset((x + sideStep) * .91, 0),
                 child: PetFloorContact(
                   key: const ValueKey('pet-floor-contact'),
                   airborne: math.max(0, -y / 36), tint: floorTint,
@@ -190,20 +249,28 @@ class _PetSceneState extends State<PetScene> with TickerProviderStateMixin {
             ),
             Transform.translate(
               key: const ValueKey('pet-motion'),
-              offset: Offset(x, 4 - breathe * 4 + y),
+              offset: Offset(x + sideStep, 4 + y),
               child: Transform.rotate(angle: tilt,
                 child: Transform.scale(
                   key: const ValueKey('pet-motion-profile'),
-                  scaleX: profile * ((widget.grown ? 1.0 : .94) + breathe * .008 + stretch),
-                  scaleY: (widget.grown ? 1.0 : .94) + breathe * .008 + stretch,
+                  alignment: const Alignment(0, .87),
+                  scaleX: profile * (poseScale + breathe * .012 + stretch + landing * .05),
+                  scaleY: poseScale + breathe * .024 + stretch - landing * .065,
                   child: SizedBox.square(
                     dimension: petSize,
-                    child: portrait,
+                    child: PetPortrait(kind: widget.kind, hat: widget.hat, bow: widget.bow,
+                      outfit: widget.outfit, medal: widget.medal, headwear: widget.headwear,
+                      neckwear: widget.neckwear, grounded: false,
+                      animatedFur: reduced ? null : LivingPetFur(
+                        kind: widget.kind, look: look, blink: blink, ears: ears, nod: nod,
+                      ),
+                      headOffset: Offset(look * 6, nod * 3),
+                    ),
                   ),
                 ),
               ),
             ),
-            if (delight.isAnimating)
+            if (delight.isAnimating && _action != 'follow')
               Positioned(
                 top: 44 - pulse * 13,
                 right: 34,
@@ -234,12 +301,12 @@ class _PetSceneState extends State<PetScene> with TickerProviderStateMixin {
               ),
             )),
             Positioned(bottom: 7, right: 14,
-              child: Text('Погладь мене ♡', style: TextStyle(fontSize: 12,
+              child: Text(reduced ? 'Погладь мене ♡' : 'Торкнись або проведи вбік ♡', style: TextStyle(fontSize: 12,
                 color: widget.room == PetRoom.stars ? Colors.white : const Color(0xff456555)))),
           ]);
         }),
       ),
-    ),
+    )),
   );
 }
 /// Landmarks follow the alpha sprite in its original 300 × 300 coordinate
@@ -352,7 +419,9 @@ class PetPortrait extends StatelessWidget {
   const PetPortrait({super.key, this.kind = 'bunny', this.hat = false,
     this.bow = false, this.outfit = 'none', this.medal = false,
     this.headwear = PetHeadwear.none, this.neckwear = PetNeckwear.none,
-    this.grounded = true});
+    this.grounded = true, this.animatedFur, this.headOffset = Offset.zero});
+  final Widget? animatedFur;
+  final Offset headOffset;
   final String kind, outfit;
   final bool hat, bow, medal, grounded;
   final PetHeadwear headwear;
@@ -371,9 +440,9 @@ class PetPortrait extends StatelessWidget {
             widthFactor: fit.shadowWidth / 300, heightFactor: .10,
             child: const PetFloorContact(),
           ),
-        Image.asset('assets/pets/$kind.webp', fit: BoxFit.contain,
+        animatedFur ?? Image.asset('assets/pets/$kind.webp', fit: BoxFit.contain,
           filterQuality: FilterQuality.medium, excludeFromSemantics: true),
-        CustomPaint(painter: _PetClothes(kind: kind, outfit: outfit, medal: medal,
+        CustomPaint(painter: _PetClothes(kind: kind, outfit: outfit, medal: medal, headOffset: headOffset,
           headwear: hat && headwear == PetHeadwear.none ? PetHeadwear.bucket : headwear,
           neckwear: bow && neckwear == PetNeckwear.none ? PetNeckwear.bow : neckwear)),
       ]),
@@ -383,7 +452,8 @@ class PetPortrait extends StatelessWidget {
 
 class _PetClothes extends CustomPainter {
   _PetClothes({required this.kind, required this.outfit, required this.medal,
-    required this.headwear, required this.neckwear});
+    required this.headwear, required this.neckwear, required this.headOffset});
+  final Offset headOffset;
   final String kind, outfit;
   final bool medal;
   final PetHeadwear headwear;
@@ -402,9 +472,9 @@ class _PetClothes extends CustomPainter {
       drawNeckwear(canvas, neck.translate(0, 6), scale);
     }
     if (headwear == PetHeadwear.bucket) {
-      drawHat(canvas, fit.hat, fit.hatScale);
+      drawHat(canvas, fit.hat + headOffset, fit.hatScale);
     } else if (headwear != PetHeadwear.none) {
-      drawHeadwear(canvas, fit.hat, fit.hatScale);
+      drawHeadwear(canvas, fit.hat + headOffset, fit.hatScale);
     }
     if (medal) drawMedal(canvas, neck.translate(0, math.min(fit.depth * .38, 31)), scale);
   }
@@ -790,7 +860,7 @@ class _PetClothes extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _PetClothes old)=>old.kind!=kind||old.headwear!=headwear||old.neckwear!=neckwear||old.outfit!=outfit||old.medal!=medal;
+  bool shouldRepaint(covariant _PetClothes old)=>old.kind!=kind||old.headwear!=headwear||old.neckwear!=neckwear||old.outfit!=outfit||old.medal!=medal||old.headOffset!=headOffset;
 }
 void _star(Canvas c,Offset center,double r,Color color) {
  final path=Path();for(var i=0;i<10;i++){final a=-math.pi/2+i*math.pi/5;final v=i.isEven?r:r*.45;final p=center+Offset(math.cos(a)*v,math.sin(a)*v);if(i==0){path.moveTo(p.dx,p.dy);}else{path.lineTo(p.dx,p.dy);}}path.close();c.drawPath(path,Paint()..color=color);
