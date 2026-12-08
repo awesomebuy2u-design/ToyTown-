@@ -215,17 +215,65 @@ void main() {
     expect(find.text('Полтава'), findsOneWidget);
   });
 
-  testWidgets('a map marker selects its city', (tester) async {
+  testWidgets(
+      'map zoom buttons, list switch and country reset keep navigation predictable',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 700));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final repo = MapShops()
       ..handler = (_, __) async => [shop('A'), shop('B', city: 'Київ')];
+    await tester.pumpWidget(screen(repo));
+    await tester.pumpAndSettle();
+
+    MapCamera camera() => MapCamera.of(
+          tester.element(find.byTooltip('Збільшити мапу')),
+        );
+    final original = camera().zoom;
+    final originalCentre = camera().center;
+    await tester.tap(find.byTooltip('Збільшити мапу'));
+    await tester.pumpAndSettle();
+    expect(camera().zoom, closeTo(original + 1, .01));
+    await tester.tap(find.byTooltip('Зменшити мапу'));
+    await tester.pumpAndSettle();
+    expect(camera().zoom, closeTo(original, .01));
+    await tester.tap(find.byTooltip('Збільшити мапу'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Список'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FlutterMap), findsNothing);
+    expect(find.text('Крамничка A').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Мапа'));
+    await tester.pumpAndSettle();
+    expect(camera().zoom, closeTo(original + 1, .01));
+    expect(camera().center.latitude, closeTo(originalCentre.latitude, .001));
+    expect(camera().center.longitude, closeTo(originalCentre.longitude, .001));
+    await tester.tap(find.byTooltip('Уся Україна'));
+    await tester.pumpAndSettle();
+    expect(camera().zoom, closeTo(original, .01));
+    expect(repo.calls, [('', 0)]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a marker fetches the city again and excludes other cities',
+      (tester) async {
+    final repo = MapShops()
+      ..handler = (term, _) async => term.isEmpty
+          ? [shop('A'), shop('B', city: 'Київ')]
+          : [shop('CITY-PAGE'), shop('OTHER', city: 'Київ')];
     await tester.pumpWidget(screen(repo));
     await tester.pumpAndSettle();
     final marker = find.byKey(const ValueKey('map-city-696643'));
     await show(tester, marker);
     await tester.tap(marker);
     await tester.pumpAndSettle();
+    expect(repo.calls, [('', 0), ('Полтава', 0)]);
     expect(find.text('Крамнички: Полтава'), findsOneWidget);
-    expect(find.text('Крамничка B'), findsNothing);
+    expect(find.text('Крамничка CITY-PAGE'), findsOneWidget);
+    expect(find.text('Крамничка OTHER'), findsNothing);
+    await tester.tap(find.byTooltip('Очистити пошук'));
+    await tester.pumpAndSettle();
+    expect(repo.calls.last, ('', 0));
+    expect(find.byType(FlutterMap), findsOneWidget);
   });
 
   testWidgets('late search response cannot overwrite the current map',
