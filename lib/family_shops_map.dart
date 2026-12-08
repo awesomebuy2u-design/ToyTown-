@@ -45,7 +45,10 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
   String activeTerm = '';
   String? error;
   int generation = 0, offset = 0, tileAttempt = 0, mapReset = 0;
-  int? selectedCity;
+  ({Settlement place, String label})? selectedCity;
+  ({LatLng centre, double zoom})? viewport;
+  static const _countryCentre = LatLng(48.5, 31.2);
+  static const _minZoom = 4.0, _maxZoom = 12.0;
   bool loading = true, loadingMore = false, more = false, failedAppend = false;
   bool listOnly = false;
   bool tileError = false, tileErrorQueued = false;
@@ -121,10 +124,11 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
     searchTimer = Timer(const Duration(milliseconds: 350), applySearch);
   }
 
-  void applySearch(
-      {bool dismissKeyboard = false,
-      bool? showList,
-      bool rememberCity = true}) {
+  void applySearch({
+    bool dismissKeyboard = false,
+    bool? showList,
+    bool rememberCity = true,
+  }) {
     searchTimer?.cancel();
     searchTimer = null;
     if (dismissKeyboard) focus.unfocus();
@@ -133,14 +137,17 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
     if (rememberCity && place != null) updateRecentCities(term);
     if (term == activeTerm && selectedCity == null && error == null) return;
     scrollToTop();
+    viewport = null;
     setState(() {
       listOnly = showList ?? term.isNotEmpty;
+      selectedCity = null;
     });
     load();
   }
 
   void resetSearch() {
     search.clear();
+    viewport = null;
     applySearch(dismissKeyboard: true);
     setState(() {
       listOnly = false;
@@ -188,7 +195,6 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
         loadingMore = false;
         more = false;
         items = [];
-        selectedCity = null;
       }
     });
     try {
@@ -219,13 +225,18 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
   }
 
   void selectCity(ShopCity city) {
+    search.text = city.label;
+    searchTimer?.cancel();
+    searchTimer = null;
     updateRecentCities(city.label);
+    viewport = (centre: city.place.point, zoom: 9);
     focus.unfocus();
     scrollToTop();
     setState(() {
-      selectedCity = city.place.id;
+      selectedCity = (place: city.place, label: city.label);
       listOnly = true;
     });
+    load();
   }
 
   void tilesFailed() {
@@ -252,10 +263,7 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
   Widget build(BuildContext context) {
     final cities =
         index == null ? <ShopCity>[] : groupShopsByCity(items, index!);
-    ShopCity? selected;
-    for (final city in cities) {
-      if (city.place.id == selectedCity) selected = city;
-    }
+    final selected = selectedCity;
     final term = normalizeSettlement(search.text);
     final suggestions = focus.hasFocus
         ? (index?.suggest(search.text, limit: 5) ?? []).where(
@@ -266,7 +274,12 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
     final centre = selected?.place ?? queryPlace;
     final cityLabel =
         selected?.label ?? (queryPlace == null ? null : activeTerm);
-    final visible = selected?.shops.values.toList() ?? items;
+    final visible = selected == null
+        ? items
+        : [
+            for (final city in cities)
+              if (city.place.id == selected.place.id) ...city.shops.values
+          ];
     final located = {for (final city in cities) ...city.shops.keys};
     return SafeArea(
       child: Column(
@@ -283,6 +296,8 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
               onSubmitted: (_) => applySearch(dismissKeyboard: true),
               decoration: InputDecoration(
                 labelText: 'Місто, село або крамничка',
+                isDense: true,
+                filled: true,
                 border: const OutlineInputBorder(),
                 prefixIcon: const Icon(Icons.search),
                 counterText: '',
@@ -293,6 +308,29 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
                         onPressed: resetSearch,
                         icon: const Icon(Icons.clear),
                       ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+            child: SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(
+                    value: false,
+                    label: Text('Мапа'),
+                    icon: Icon(Icons.map_outlined),
+                  ),
+                  ButtonSegment(
+                    value: true,
+                    label: Text('Список'),
+                    icon: Icon(Icons.view_list_outlined),
+                  ),
+                ],
+                showSelectedIcon: false,
+                selected: {listOnly},
+                onSelectionChanged: (value) => switchView(value.single),
               ),
             ),
           ),
@@ -342,17 +380,6 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
                           ),
                       ],
                     ),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: SegmentedButton<bool>(
-                      segments: const [
-                        ButtonSegment(value: false, label: Text('Мапа')),
-                        ButtonSegment(value: true, label: Text('Список')),
-                      ],
-                      selected: {listOnly},
-                      onSelectionChanged: (value) => switchView(value.single),
-                    ),
-                  ),
                   if (cityLabel != null && widget.openCityListings != null)
                     Align(
                       alignment: Alignment.centerLeft,
@@ -377,10 +404,12 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
                         child: FlutterMap(
                           key: ValueKey((centre?.id, mapReset)),
                           options: MapOptions(
-                            initialCenter:
-                                centre?.point ?? const LatLng(48.5, 31.2),
-                            initialZoom: centre == null ? 5 : 9,
-                            initialCameraFit: centre == null
+                            initialCenter: viewport?.centre ??
+                                centre?.point ??
+                                _countryCentre,
+                            initialZoom:
+                                viewport?.zoom ?? (centre == null ? 5 : 9),
+                            initialCameraFit: centre == null && viewport == null
                                 ? CameraFit.bounds(
                                     bounds: LatLngBounds(
                                       const LatLng(44, 22),
@@ -389,8 +418,16 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
                                     padding: const EdgeInsets.all(12),
                                   )
                                 : null,
-                            minZoom: 4,
-                            maxZoom: 12,
+                            minZoom: _minZoom,
+                            maxZoom: _maxZoom,
+                            interactionOptions: const InteractionOptions(
+                              flags:
+                                  InteractiveFlag.all & ~InteractiveFlag.rotate,
+                            ),
+                            onPositionChanged: (camera, _) => viewport = (
+                              centre: camera.center,
+                              zoom: camera.zoom,
+                            ),
                           ),
                           children: [
                             if (widget.showTiles)
@@ -417,7 +454,8 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
                                         message:
                                             '${city.label} · ${city.shops.length}',
                                         child: Material(
-                                          color: selectedCity == city.place.id
+                                          color: selected?.place.id ==
+                                                  city.place.id
                                               ? const Color(0xFF286F61)
                                               : const Color(0xFF6C63D9),
                                           borderRadius: BorderRadius.circular(
@@ -457,6 +495,55 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
                                   ),
                               ],
                             ),
+                            Builder(
+                              builder: (context) {
+                                final controller = MapController.of(context);
+                                void zoomBy(double step) {
+                                  final camera = controller.camera;
+                                  controller.move(
+                                    camera.center,
+                                    (camera.zoom + step).clamp(
+                                      _minZoom,
+                                      _maxZoom,
+                                    ),
+                                  );
+                                }
+
+                                return Align(
+                                  alignment: Alignment.topRight,
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(8),
+                                    child: Material(
+                                      elevation: 2,
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.surface,
+                                      borderRadius: BorderRadius.circular(16),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          IconButton(
+                                            tooltip: 'Збільшити мапу',
+                                            icon: const Icon(Icons.add),
+                                            onPressed: () => zoomBy(1),
+                                          ),
+                                          IconButton(
+                                            tooltip: 'Зменшити мапу',
+                                            icon: const Icon(Icons.remove),
+                                            onPressed: () => zoomBy(-1),
+                                          ),
+                                          IconButton(
+                                            tooltip: 'Уся Україна',
+                                            icon: const Icon(Icons.public),
+                                            onPressed: resetSearch,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
                             const RichAttributionWidget(
                               attributions: [
                                 TextSourceAttribution(
@@ -469,19 +556,10 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
                       ),
                     ),
                   if (!listOnly)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: resetSearch,
-                        icon: const Icon(Icons.public),
-                        label: const Text('Уся Україна'),
-                      ),
-                    ),
-                  if (!listOnly)
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 6),
                       child: Text(
-                        'Позначки в центрі міста чи села · GeoNames, CC BY 4.0',
+                        'Торкніться позначки, щоб відкрити крамнички.\nЛише центри населених пунктів · GeoNames, CC BY 4.0',
                         style: TextStyle(fontSize: 12),
                       ),
                     ),
@@ -529,7 +607,7 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
                     ),
                   if (selected != null)
                     TextButton.icon(
-                      onPressed: () => setState(() => selectedCity = null),
+                      onPressed: resetSearch,
                       icon: const Icon(Icons.close),
                       label: Text('Скинути фільтр «${selected.label}»'),
                     ),
@@ -545,13 +623,15 @@ class _FamilyShopsMapScreenState extends State<FamilyShopsMapScreen> {
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                     ),
-                  if (!loading && error == null && items.isEmpty)
+                  if (!loading && error == null && visible.isEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       child: Text(
                         activeTerm.isEmpty
                             ? 'Крамничок з опублікованими іграшками поки немає.'
-                            : 'Крамничок за запитом «$activeTerm» не знайдено. Спробуйте іншу назву.',
+                            : more
+                                ? 'На цій сторінці крамничок немає. Перегляньте наступну.'
+                                : 'Крамничок за запитом «$activeTerm» не знайдено. Спробуйте іншу назву.',
                       ),
                     ),
                   for (final shop in visible)
