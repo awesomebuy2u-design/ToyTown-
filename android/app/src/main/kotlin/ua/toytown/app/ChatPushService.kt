@@ -17,6 +17,8 @@ import java.io.File
 internal object ChatPushLocal {
     const val CHANNEL_ID = "toytown_chat"
     const val NOTIFICATION_ID = 7820
+    private const val EXCHANGE_NOTIFICATION_ID = 7822
+    private fun exchangeFile(context: Context) = AtomicFile(File(context.noBackupFilesDir, "exchange-push-v1"))
     private fun file(context: Context) = AtomicFile(File(context.noBackupFilesDir, "chat-push-v1"))
 
     @Synchronized
@@ -39,9 +41,37 @@ internal object ChatPushLocal {
     }
 
     @Synchronized
+    fun exchangeEnabled(context: Context, device: String): Boolean = try {
+        exchangeFile(context).readFully().decodeToString() == device
+    } catch (_: Exception) { false }
+
+    @Synchronized
+    fun setExchange(context: Context, device: String, enabled: Boolean): Boolean {
+        if (read(context)?.second != device) return false
+        val target = exchangeFile(context)
+        if (!enabled) {
+            target.delete()
+            context.getSystemService(NotificationManager::class.java).cancel(EXCHANGE_NOTIFICATION_ID)
+            return !exchangeEnabled(context, device)
+        }
+        val out = target.startWrite()
+        try {
+            out.write(device.encodeToByteArray())
+            target.finishWrite(out)
+            return true
+        } catch (error: Exception) {
+            target.failWrite(out)
+            throw error
+        }
+    }
+
+    @Synchronized
     fun clear(context: Context) {
         file(context).delete()
-        context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+        exchangeFile(context).delete()
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.cancel(NOTIFICATION_ID)
+        manager.cancel(EXCHANGE_NOTIFICATION_ID)
     }
 
     fun channel(context: Context): NotificationManager {
@@ -65,25 +95,27 @@ internal object ChatPushLocal {
     }
 
     @Synchronized
-    fun showIfOptedIn(context: Context, device: String?) {
+    fun showIfOptedIn(context: Context, device: String?, exchange: Boolean) {
         if (device == null || read(context)?.second != device || !canNotify(context)) return
+        if (exchange && !exchangeEnabled(context, device)) return
+        val notificationId = if (exchange) EXCHANGE_NOTIFICATION_ID else NOTIFICATION_ID
         val intent = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
         val open = PendingIntent.getActivity(
-            context, NOTIFICATION_ID, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            context, notificationId, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         @Suppress("DEPRECATION")
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, CHANNEL_ID)
         else Notification.Builder(context).setDefaults(Notification.DEFAULT_SOUND)
         val notification = builder.setSmallIcon(R.drawable.ic_chat_push)
             .setContentTitle("ToyTown")
-            .setContentText("Нове повідомлення в ToyTown")
+            .setContentText(if (exchange) "Нова пропозиція обміну" else "Нове повідомлення в ToyTown")
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentIntent(open)
             .build()
         try {
-            channel(context).notify(NOTIFICATION_ID, notification)
+            channel(context).notify(notificationId, notification)
         } catch (_: SecurityException) {
             // Permission may have been revoked after the check.
         }
@@ -92,8 +124,11 @@ internal object ChatPushLocal {
 
 class ChatPushService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
-        if (message.data["kind"] == "chat_notice") {
-            ChatPushLocal.showIfOptedIn(this, message.data["device"])
+        val exchange = when (message.data["kind"]) {
+            "chat_notice" -> false
+            "exchange_notice" -> true
+            else -> return
         }
+        ChatPushLocal.showIfOptedIn(this, message.data["device"], exchange)
     }
 }

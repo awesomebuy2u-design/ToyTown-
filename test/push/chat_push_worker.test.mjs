@@ -51,3 +51,22 @@ test('dispatcher finishes successful events and leaves transient errors leased',
     }],
   ]);
 });
+
+test('exchange dispatch uses its own queue and generic payload, not chat state', async () => {
+  const calls = [];
+  const run = makeDispatcher({
+    exchange: true,
+    rpc: async (name, params) => {
+      calls.push([name, params]);
+      return name === 'claim_exchange_push' ? [{...fixture, agreement_id: 'private-agreement'}] : null;
+    },
+    send: async ({message}) => {
+      assert.deepEqual(message.data, {kind: 'exchange_notice', device: fixture.device_id});
+      assert.equal(message.android.collapse_key, 'toytown_exchange');
+      assert.equal(message.notification, undefined);
+      return new Response('{}');
+    },
+  });
+  assert.deepEqual(await run(), {claimed: 1, sent: 1, retry: 0});
+  assert.deepEqual(calls.map(([name]) => name), ['claim_exchange_push', 'finish_exchange_push']);
+});

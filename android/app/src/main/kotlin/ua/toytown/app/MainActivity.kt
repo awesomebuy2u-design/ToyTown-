@@ -37,7 +37,10 @@ class MainActivity : FlutterActivity() {
                     "allowed" -> result.success(configured() && ChatPushLocal.canNotify(this))
                     "identity" -> {
                         val identity = ChatPushLocal.read(this)
-                        result.success(identity?.let { mapOf("account" to it.first, "device" to it.second) })
+                        result.success(identity?.let { mapOf(
+                            "account" to it.first, "device" to it.second,
+                            "exchange" to ChatPushLocal.exchangeEnabled(this, it.second).toString()
+                        ) })
                     }
                     "token" -> {
                         if (!configured()) result.success(null)
@@ -57,6 +60,14 @@ class MainActivity : FlutterActivity() {
                         } catch (_: Exception) {
                             result.success(false)
                         }
+                    }
+                    "set_exchange" -> {
+                        val device = call.argument<String>("device")
+                        val enabled = call.argument<Boolean>("enabled")
+                        result.success(try {
+                            device != null && enabled != null &&
+                                ChatPushLocal.setExchange(this, device, enabled)
+                        } catch (_: Exception) { false })
                     }
                     "disable" -> {
                         ChatPushLocal.clear(this)

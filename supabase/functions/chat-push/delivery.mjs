@@ -1,11 +1,11 @@
 // FCM data-only: Android can check local consent before displaying. No content,
 // sender name, listing or conversation ID leaves ToyTown.
-export function makeChatPushPayload({device_id, registration}) {
+export function makeChatPushPayload({device_id, registration}, exchange = false) {
   return {
     message: {
       token: registration,
-      data: {kind: 'chat_notice', device: device_id},
-      android: {priority: 'HIGH', ttl: '900s', collapse_key: 'toytown_chat',
+      data: {kind: exchange ? 'exchange_notice' : 'chat_notice', device: device_id},
+      android: {priority: 'HIGH', ttl: '900s', collapse_key: exchange ? 'toytown_exchange' : 'toytown_chat',
         restricted_package_name: 'ua.toytown.app'},
     },
   };
@@ -21,16 +21,16 @@ export async function fcmOutcome(response) {
   return 'retry';
 }
 
-export function makeDispatcher({rpc, send, batchSize = 10}) {
+export function makeDispatcher({rpc, send, batchSize = 10, exchange = false}) {
   return async () => {
-    const jobs = await rpc('claim_chat_push', {});
+    const jobs = await rpc(exchange ? 'claim_exchange_push' : 'claim_chat_push', {});
     let sent = 0;
     let retry = 0;
     for (let i = 0; i < jobs.length; i += batchSize) {
       await Promise.all(jobs.slice(i, i + batchSize).map(async job => {
         let outcome = 'retry';
         try {
-          outcome = await fcmOutcome(await send(makeChatPushPayload(job)));
+          outcome = await fcmOutcome(await send(makeChatPushPayload(job, exchange)));
         } catch (_) {
           // Do not log HTTP error bodies or registration tokens.
         }
@@ -39,7 +39,7 @@ export function makeDispatcher({rpc, send, batchSize = 10}) {
           ++retry;
           return; // Leave the lease to expire for retry.
         }
-        await rpc('finish_chat_push', {
+        await rpc(exchange ? 'finish_exchange_push' : 'finish_chat_push', {
           device: job.device_id, event: job.event_id, lease: job.lease_id,
           outcome, registration: job.registration,
         });

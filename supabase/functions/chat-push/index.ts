@@ -85,15 +85,25 @@ Deno.serve(async request => {
     if (!/^[a-z0-9-]{3,63}$/.test(account.project_id)) throw new Error('Invalid FCM project');
     // Authenticate before leasing any events. Never accept scheduling payload.
     const token = await googleAccessToken(account);
-    const dispatch = makeDispatcher({rpc, send: (body: unknown) => fetch(
+    const send = (body: unknown) => fetch(
       `https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`, {
         method: 'POST',
         headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(6000),
       },
-    )});
-    return Response.json(await dispatch());
+    );
+    // The lanes have independent leases and results. One failure does not
+    // prevent the other from delivering. Keep existing chat metrics at root.
+    const [chat, exchange] = await Promise.allSettled([
+      makeDispatcher({rpc, send})(),
+      makeDispatcher({rpc, send, exchange: true})(),
+    ]);
+    if (chat.status !== 'fulfilled') return new Response(null, {status: 503});
+    return Response.json({
+      ...chat.value,
+      exchange: exchange.status === 'fulfilled' ? exchange.value : {unavailable: true},
+    });
   } catch (_) {
     // Responses deliberately exclude URLs, keys, service credentials and bodies.
     return new Response(null, {status: 503});
