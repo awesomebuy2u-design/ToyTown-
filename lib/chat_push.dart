@@ -53,10 +53,10 @@ Future<void> syncChatPushForSession(SupabaseClient account) async {
     }
     final token = await _native.invokeMethod<String>('token');
     if (token == null || generation != _generation) return;
-    final active = await account.rpc('refresh_chat_push', params: {
-      'device': identity['device'],
-      'registration': token,
-    });
+    final active = await account.rpc(
+      'refresh_chat_push',
+      params: {'device': identity['device'], 'registration': token},
+    );
     if (active == false && generation == _generation) {
       await clearChatPushForLogout(account);
     }
@@ -137,6 +137,7 @@ class ChatPushSettings extends StatefulWidget {
 class _ChatPushSettingsState extends State<ChatPushSettings> {
   bool _configured = false;
   bool _enabled = false;
+  bool _exchange = false;
   bool _busy = false;
   String? _status;
 
@@ -155,6 +156,7 @@ class _ChatPushSettingsState extends State<ChatPushSettings> {
       setState(() {
         _configured = supported;
         _enabled = identity?['account'] == widget.accountId;
+        _exchange = _enabled && identity?['exchange'] == 'true';
       });
     } catch (_) {
       // Non-native test builds and unavailable integrations stay disabled.
@@ -178,7 +180,12 @@ class _ChatPushSettingsState extends State<ChatPushSettings> {
       if (!next) {
         device = (await _identity())?['device'];
         await _native.invokeMethod<void>('disable');
-        if (mounted) setState(() => _enabled = false);
+        if (mounted) {
+          setState(() {
+            _enabled = false;
+            _exchange = false;
+          });
+        }
         if (device != null) {
           await client.rpc('disable_chat_push', params: {'device': device});
         }
@@ -197,10 +204,10 @@ class _ChatPushSettingsState extends State<ChatPushSettings> {
       if (!mounted || generation != _generation) return;
       if (token == null) throw StateError('No push registration');
       device = const Uuid().v4();
-      await client.rpc('enable_chat_push', params: {
-        'device': device,
-        'registration': token,
-      });
+      await client.rpc(
+        'enable_chat_push',
+        params: {'device': device, 'registration': token},
+      );
       remoteEnabled = true;
       if (!mounted || generation != _generation) return;
       saved = await _native.invokeMethod<bool>('enable', {
@@ -236,6 +243,73 @@ class _ChatPushSettingsState extends State<ChatPushSettings> {
     }
   }
 
+  Future<void> _toggleExchange(bool enabled) async {
+    if (_busy || !_enabled || !_configured) return;
+    final generation = _generation;
+    final client = widget.client;
+    bool isCurrent() => mounted && generation == _generation;
+    setState(() {
+      _busy = true;
+      _status = null;
+    });
+    String? device;
+    var serverEnabled = false;
+    var localSaved = false;
+    Future<bool> setLocal(bool value) async =>
+        await _native.invokeMethod<bool>('set_exchange', {
+          'device': device,
+          'enabled': value,
+        }) ==
+        true;
+    Future<bool> setRemote(bool value) async =>
+        await client.rpc(
+          'set_exchange_push',
+          params: {'device': device, 'enabled': value},
+        ) ==
+        true;
+
+    try {
+      final identity = await _identity();
+      device = identity?['device'];
+      if (!isCurrent() ||
+          device == null ||
+          identity?['account'] != widget.accountId) return;
+      if (enabled) {
+        serverEnabled = await setRemote(true);
+        if (!serverEnabled) throw StateError('No opted-in device');
+        if (!isCurrent()) return;
+        localSaved = await setLocal(true);
+        if (!localSaved) throw StateError('Local consent could not be saved');
+        if (isCurrent()) setState(() => _exchange = true);
+      } else {
+        if (!await setLocal(false))
+          throw StateError('Local consent could not be cleared');
+        if (isCurrent()) setState(() => _exchange = false);
+        await setRemote(false);
+      }
+    } catch (_) {
+      if (isCurrent()) {
+        setState(
+          () => _status = enabled
+              ? 'Не вдалося увімкнути сповіщення про обмін. Спробуйте ще раз.'
+              : _exchange
+                  ? 'Не вдалося вимкнути сповіщення про обмін. Спробуйте ще раз.'
+                  : 'На цьому телефоні сповіщення про обмін вимкнені.',
+        );
+      }
+    } finally {
+      if (enabled && (!localSaved || !isCurrent()) && serverEnabled) {
+        try {
+          if (localSaved) await setLocal(false);
+          await setRemote(false);
+        } catch (_) {
+          // The receiver checks local consent independently of the server.
+        }
+      }
+      if (isCurrent()) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -243,12 +317,22 @@ class _ChatPushSettingsState extends State<ChatPushSettings> {
         children: [
           SwitchListTile(
             title: const Text('Сповіщення про повідомлення'),
-            subtitle: Text(_configured
-                ? 'Показувати лише сповіщення, без тексту переписки.'
-                : 'Поки недоступні в цій збірці.'),
+            subtitle: Text(
+              _configured
+                  ? 'Показувати лише сповіщення, без тексту переписки.'
+                  : 'Поки недоступні в цій збірці.',
+            ),
             value: _enabled,
             onChanged: _configured && !_busy ? _toggle : null,
           ),
+          if (_enabled)
+            SwitchListTile(
+              key: const ValueKey('exchange-push'),
+              title: const Text('Сповіщення про обміни'),
+              subtitle: const Text('Лише нові пропозиції, без імен і фото.'),
+              value: _exchange,
+              onChanged: _busy ? null : _toggleExchange,
+            ),
           if (_status case final status?)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
