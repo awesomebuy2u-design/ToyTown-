@@ -11,6 +11,7 @@ import 'dimensional_toy.dart';
 import 'shop_room_layout.dart';
 import 'shop_journal.dart';
 import 'shop_trophy.dart';
+import 'town_section_colors.dart';
 import 'visible_listings_refresh.dart';
 import 'world_art.dart' show PetFloorContact, PetPortrait;
 
@@ -58,7 +59,7 @@ class ShopAdventureEntrance extends StatelessWidget {
         BoxShadow(color: Color(0x304c403e), blurRadius: 18, offset: Offset(0, 7)),
       ]),
       child: Material(
-        color: const Color(0xffffedce),
+        color: TownSection.shop.surface,
         borderRadius: shape,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -99,14 +100,14 @@ class ShopAdventureEntrance extends StatelessWidget {
               child: Row(children: [
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('Відкрий свою крамничку', style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w900, color: const Color(0xff303b46), height: 1.07)),
+                    fontWeight: FontWeight.w900, color: TownSection.shop.ink, height: 1.07)),
                   const SizedBox(height: 5),
-                  const Text('Облаштуй залу разом з улюбленцем.',
-                    style: TextStyle(color: Color(0xff56534e), height: 1.14)),
+                  Text('Облаштуй залу разом з улюбленцем.',
+                    style: TextStyle(color: TownSection.shop.ink, height: 1.14)),
                 ])),
                 const SizedBox(width: 8),
-                const CircleAvatar(
-                  radius: 23, backgroundColor: Color(0xff326956), foregroundColor: Colors.white,
+                CircleAvatar(
+                  radius: 23, backgroundColor: TownSection.shop.ink, foregroundColor: Colors.white,
                   child: Icon(Icons.play_arrow_rounded, size: 30, semanticLabel: 'Почати гру'),
                 ),
               ]),
@@ -1116,8 +1117,11 @@ class _ShopAdventureState extends State<ShopAdventure>
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: const Color(0xfffff8ef),
+    backgroundColor: (_listingRoom ? TownSection.fair : TownSection.shop).canvas,
     appBar: AppBar(
+      backgroundColor: (_listingRoom ? TownSection.fair : TownSection.shop).surface,
+      foregroundColor: (_listingRoom ? TownSection.fair : TownSection.shop).ink,
+      surfaceTintColor: Colors.transparent,
       title: Text(_workshop ? 'Майстерня' : 'Відкрий свою крамничку',
         maxLines: 1, overflow: TextOverflow.ellipsis),
       actions: [

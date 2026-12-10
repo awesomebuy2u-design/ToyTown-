@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import 'toytown_world.dart';
+import 'town_section_colors.dart';
 import 'listing.dart';
 import 'listing_identity.dart';
 import 'listing_search_visibility.dart';
@@ -281,7 +282,10 @@ class AuthGate extends StatelessWidget {
         listingBuilder: (item) => ListingCard(item: item, readOnly: true,
           requestGuardianContact: (item) => openContactForAdult(context, item)));
       if (browsing) return Scaffold(
-        appBar: AppBar(title: Text(exchangeFirst ? 'Ярмарок обміну' : 'Знайти іграшку')),
+        backgroundColor: TownSection.fair.canvas,
+        appBar: AppBar(backgroundColor: TownSection.fair.surface, foregroundColor: TownSection.fair.ink,
+          surfaceTintColor: Colors.transparent,
+          title: Text(exchangeFirst ? 'Ярмарок обміну' : 'Знайти іграшку')),
         body: CatalogScreen(
           readOnly: true,
           exchangeFirst: exchangeFirst,
@@ -566,7 +570,11 @@ class _HomeShellState extends State<HomeShell> {
       canPop: active == null && !more,
       onPopInvokedWithResult: (popped, _) { if (!popped && (active != null || more)) backToHub(); },
       child: Scaffold(
+        backgroundColor: TownSection.family.canvas,
         appBar: AppBar(
+          backgroundColor: TownSection.family.surface,
+          foregroundColor: TownSection.family.ink,
+          surfaceTintColor: Colors.transparent,
           leading: active != null || more ? BackButton(onPressed: backToHub) : null,
           title: Text(active != null ? sections[active] : more ? 'Інші розділи' : 'Кабінет батьків'),
           actions: [IconButton(tooltip: 'Заблокувати кабінет', icon: const Icon(Icons.lock_outline),

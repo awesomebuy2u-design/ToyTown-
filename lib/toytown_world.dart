@@ -7,6 +7,7 @@ import 'pet_memory_game.dart';
 import 'toy_sort_game.dart';
 import 'town_village.dart';
 import 'town_home_design.dart';
+import 'town_section_colors.dart';
 import 'parent_inbox.dart';
 import 'shop_shelves.dart';
 import 'shop_adventure.dart';
@@ -939,18 +940,26 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
 
   @override
   Widget build(BuildContext context) {
+    final section = switch (tab) {
+      1 => TownSection.pet,
+      2 => TownSection.shop,
+      3 || 5 => TownSection.play,
+      4 => TownSection.family,
+      _ => null,
+    };
     return PopScope(
       canPop: tab == 0,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && tab != 0) showTab(previousTab);
       },
       child: Scaffold(
-      backgroundColor: const Color(0xFFFBF6EE),
-      appBar: AppBar(backgroundColor: const Color(0xFFFBF6EE),
+      backgroundColor: section?.canvas ?? const Color(0xFFFBF6EE),
+      appBar: AppBar(backgroundColor: section?.surface ?? const Color(0xFFFBF6EE),
+        foregroundColor: section?.ink, surfaceTintColor: Colors.transparent,
         leading: tab == 0 ? null : BackButton(onPressed: () => showTab(previousTab)),
         title: Row(mainAxisSize: MainAxisSize.min, children: [
-          Flexible(child: Text(tab == 4 ? 'Для батьків' : tab == 5 ? 'Мініігри' : 'ToyTown', overflow: TextOverflow.ellipsis, style: const TextStyle(
-            color: Color(0xff27384d), fontWeight: FontWeight.w900, letterSpacing: -.5))),
+          Flexible(child: Text(tab == 4 ? 'Для батьків' : tab == 5 ? 'Мініігри' : 'ToyTown', overflow: TextOverflow.ellipsis, style: TextStyle(
+            color: section?.ink ?? const Color(0xff27384d), fontWeight: FontWeight.w900, letterSpacing: -.5))),
           if (tab != 4) ...[
           const SizedBox(width: 8),
           DecoratedBox(decoration: BoxDecoration(color: const Color(0xffffe8ab), borderRadius: BorderRadius.circular(22)),
@@ -1028,7 +1037,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
               children: [
                 if (widget.openExchanges != null)
                   TownHomeLink(key: const ValueKey('world-open-exchanges'), title: 'Пошук іграшок для обміну',
-                    icon: Icons.swap_horiz_rounded, tint: const Color(0xffc5e3d8), onTap: widget.openExchanges),
+                    icon: Icons.swap_horiz_rounded, tint: TownSection.fair.surface, section: TownSection.fair, onTap: widget.openExchanges),
                 if (widget.openShops != null)
                   TownHomeLink(title: 'Крамнички інших родин', icon: Icons.holiday_village_rounded,
                     tint: const Color(0xfff7d8ca), onTap: widget.openShops),
