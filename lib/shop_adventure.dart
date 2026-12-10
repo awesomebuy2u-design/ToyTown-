@@ -175,6 +175,88 @@ class _ShopAdventureState extends State<ShopAdventure>
   Offset _from = const Offset(.49, .88);
   Offset _to = const Offset(.49, .88);
   double _shelfX = .59;
+  bool _choosingShelfSpot = false;
+  double? _shelfDestination;
+  double? _previousShelfX;
+  Offset? _walkVia;
+  double _walkSplit = .5;
+
+  bool get _canRearrangeShelf => _ready && _open && !_workshop &&
+    !_listingRoom && _hallLayout.count == 1 && _carry == null &&
+    !_carryTrain && !_welcoming && !_packingOrder;
+
+  void _moveShelf(double destination, {bool undo = false}) {
+    if (!_canRearrangeShelf || _busy || (destination - _shelfX).abs() < .015) return;
+    final old = _shelfX;
+    final via = Offset(old, .76);
+    final target = Offset(destination, .76);
+    void commit() {
+      _shelfX = destination;
+      _facingLeft = destination < old;
+      _previousShelfX = undo ? null : old;
+      _shelfDestination = null;
+      _walkVia = null;
+      _save();
+    }
+    if (MediaQuery.disableAnimationsOf(context)) {
+      setState(() {
+        _choosingShelfSpot = false;
+        _feet = target;
+        _facingLeft = destination < old;
+        commit();
+      });
+      return;
+    }
+    final approach = (_feet - via).distance;
+    final push = (destination - old).abs();
+    _from = _feet;
+    _to = target;
+    _walkVia = via;
+    _walkSplit = (approach / (approach + push * 1.6)).clamp(.15, .72).toDouble();
+    _arrive = commit;
+    _walk.duration = Duration(milliseconds: (670 + (approach + push) * 1000).round());
+    setState(() {
+      _choosingShelfSpot = false;
+      _shelfDestination = destination;
+      _walk.forward(from: 0);
+    });
+  }
+
+  double get _pushProgress =>
+    Curves.easeInOut.transform(((_walk.value - _walkSplit) / (1 - _walkSplit)).clamp(0.0, 1.0));
+
+  Widget _shelfControls() => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      if (_choosingShelfSpot) ...[
+        for (final (id, x, label) in const [
+          ('left', .32, 'Ліворуч'), ('middle', .45, 'Посередині'), ('right', .52, 'Ближче до дверей'),
+        ])
+          ActionChip(
+            key: ValueKey('shop-shelf-spot-$id'),
+            label: Text(label),
+            onPressed: (x - _shelfX).abs() < .015 ? null : () => _moveShelf(x),
+          ),
+        TextButton(onPressed: () => setState(() => _choosingShelfSpot = false),
+          child: const Text('Скасувати')),
+      ] else ...[
+        TextButton.icon(
+          key: const ValueKey('shop-rearrange-shelf'),
+          onPressed: _busy ? null : () => setState(() => _choosingShelfSpot = true),
+          icon: const Icon(Icons.swap_horiz),
+          label: const Text('Переставити полицю'),
+        ),
+        if (_previousShelfX case final previous?)
+          TextButton.icon(
+            key: const ValueKey('shop-shelf-undo'),
+            onPressed: _busy ? null : () => _moveShelf(previous, undo: true),
+            icon: const Icon(Icons.undo),
+            label: const Text('Повернути полицю'),
+          ),
+      ],
+    ]),
+  );
+
   ShopRoomLayout _hallLayout = const ShopRoomLayout();
   ShopRoomLayout _workshopLayout = const ShopRoomLayout();
   ShopRoomLayout get _layout => _workshop ? _workshopLayout : _hallLayout;
@@ -333,7 +415,7 @@ class _ShopAdventureState extends State<ShopAdventure>
   }
 
   void _switchRoom(bool listings) {
-    if (_showListings == listings || !_ready || _busy || _listingFlow) return;
+    if (_showListings == listings || !_ready || _busy || _choosingShelfSpot || _listingFlow) return;
     setState(() {
       _showListings = listings;
       _carryTrain = false;
@@ -613,6 +695,8 @@ class _ShopAdventureState extends State<ShopAdventure>
 
   String get _hint {
     if (!_ready) return 'Відчиняємо крамничку…';
+    if (_choosingShelfSpot) return 'Куди поставити полицю? Обери місце. Іграшки залишаться на ній.';
+    if (_shelfDestination != null) return '${widget.name} пересуває полицю разом з іграшками.';
     if (_listingRoom) return 'Торкнися полиці, щоб додати оголошення, або фото, щоб його відкрити. Публікує дорослий.';
     if (_workshop) {
       if (_trainCare == 0) return 'На верстаку старий потяг. Торкнися його, щоб витерти пил.';
@@ -642,7 +726,7 @@ class _ShopAdventureState extends State<ShopAdventure>
       ? 'Усі троє знайшли іграшки! Майстерня теж відкрита.'
       : 'Вітрина готова! Запроси гостей або торкнися дверей майстерні.';
     return _hallLayout.count == 1
-      ? 'Торкнися іграшки, щоб підняти її. Полицю можна перетягнути.'
+      ? 'Торкнися іграшки, щоб підняти її, або перестав полицю разом з улюбленцем.'
       : 'Торкнися іграшки, а потім вибери для неї полицю.';
   }
 
@@ -689,7 +773,7 @@ class _ShopAdventureState extends State<ShopAdventure>
         ));
 
   Future<void> _editRoom() async {
-    if (!_ready || _busy) return;
+    if (!_ready || _busy || _choosingShelfSpot) return;
     final workshop = _workshop;
     final edited = await Navigator.of(context).push<ShopRoomLayout>(MaterialPageRoute(
       builder: (_) => ShopRoomEditor(layout: _layout, workshop: workshop),
@@ -766,7 +850,15 @@ class _ShopAdventureState extends State<ShopAdventure>
           else ...[
             for (var shelf = 0; shelf < _hallShelfCount; shelf++)
               if (_hallShelfCount == 1)
-                at(_shelfX - .23, .26, .46, .46, _shelf(shelf, _shelfX, viewport))
+                AnimatedBuilder(
+                  animation: _walk,
+                  child: _shelf(shelf, _listingRoom ? .59 : _shelfX, viewport),
+                  builder: (_, child) {
+                    final x = _listingRoom ? .59 : _shelfDestination == null ? _shelfX
+                      : _shelfX + (_shelfDestination! - _shelfX) * _pushProgress;
+                    return at(x - .23, .26, .46, .46, child!);
+                  },
+                )
               else
                 at(.04 + shelf * (.70 / _hallShelfCount), .27,
                   .66 / _hallShelfCount, .45, _shelf(shelf,
@@ -852,10 +944,15 @@ class _ShopAdventureState extends State<ShopAdventure>
           ),
         if (!_listingRoom) AnimatedBuilder(animation: _walk, builder: (_, __) {
           final moving = _busy;
-          final feet = moving
+          final via = _walkVia;
+          final pushing = moving && via != null && _walk.value >= _walkSplit;
+          final feet = !moving ? _feet : via == null
             ? Offset.lerp(_from, _to, Curves.easeInOut.transform(_walk.value))!
-            : _feet;
-          final hop = moving ? math.sin(_walk.value * math.pi * 8).abs() * .018 : 0.0;
+            : pushing ? Offset.lerp(via, _to, _pushProgress)!
+            : Offset.lerp(_from, via, Curves.easeInOut.transform(_walk.value / _walkSplit))!;
+          final left = moving && via != null
+            ? (pushing ? _to.dx < via.dx : via.dx < _from.dx) : _facingLeft;
+          final hop = moving && !pushing ? math.sin(_walk.value * math.pi * 8).abs() * .018 : 0.0;
           final depth = ((feet.dy - .73) / .21).clamp(0.0, 1.0);
           final scale = .86 + depth * .14;
           final heroWidth = viewport * .27 * scale / width;
@@ -868,7 +965,7 @@ class _ShopAdventureState extends State<ShopAdventure>
                   tint: const Color(0xff583a40))),
             at(feet.dx - heroWidth / 2, feet.dy - heroHeight * .94 - hop,
               heroWidth, heroHeight, Stack(fit: StackFit.expand, children: [
-                Transform.flip(flipX: _facingLeft, child: widget.hero),
+                Transform.flip(flipX: left, child: widget.hero),
                 if ((_carry ?? _guestCarry ?? _packingToy) case final toy?)
                   Align(alignment: const Alignment(.79, .60),
                     child: _toy(toy, viewport * .105)),
@@ -878,6 +975,10 @@ class _ShopAdventureState extends State<ShopAdventure>
               ])),
           ])));
         }),
+        if (_choosingShelfSpot)
+          const Positioned.fill(child: AbsorbPointer(
+            child: ColoredBox(color: Color(0x118e65d4)),
+          )),
       ]),
     );
   }
@@ -905,8 +1006,11 @@ class _ShopAdventureState extends State<ShopAdventure>
           shelf == 0 ? 'shop-adventure-shelf' : 'shop-adventure-shelf-$shelf'),
         behavior: HitTestBehavior.opaque,
         onHorizontalDragUpdate: single && !_busy && _carry == null && !_carryTrain
-          ? (e) => setState(() => _shelfX = (_shelfX + e.delta.dx / (viewport * _layout.widthFactor))
-              .clamp(.29, .66).toDouble()) : null,
+          ? (e) => setState(() {
+              _previousShelfX = null;
+              _shelfX = (_shelfX + e.delta.dx / (viewport * _layout.widthFactor))
+                .clamp(.29, .66).toDouble();
+            }) : null,
         onHorizontalDragEnd: single ? (_) => _save() : null,
         onHorizontalDragCancel: single ? _save : null,
         onTap: _carryTrain && stocking ? () => _placeTrain(shelf, center)
@@ -1040,13 +1144,13 @@ class _ShopAdventureState extends State<ShopAdventure>
               key: const ValueKey('shop-mode-play'),
               label: const Text('Пригода'), avatar: const Icon(Icons.pets, size: 18),
               selected: !_showListings,
-              onSelected: !_ready || _busy ? null : (_) => _switchRoom(false),
+              onSelected: !_ready || _busy || _choosingShelfSpot ? null : (_) => _switchRoom(false),
             ),
             ChoiceChip(
               key: const ValueKey('shop-mode-listings'),
               label: const Text('Оголошення'), avatar: const Icon(Icons.photo_camera_outlined, size: 18),
               selected: _showListings,
-              onSelected: !_ready || _busy ? null : (_) => _switchRoom(true),
+              onSelected: !_ready || _busy || _choosingShelfSpot ? null : (_) => _switchRoom(true),
             ),
           ],
         ),
@@ -1064,7 +1168,7 @@ class _ShopAdventureState extends State<ShopAdventure>
           text: _hint,
           marketplace: _listingRoom,
         ),
-        if (_canHost && !_hosting)
+        if (_canHost && !_hosting && !_choosingShelfSpot)
           Align(
             alignment: Alignment.centerLeft,
             child: FilledButton.icon(
@@ -1074,7 +1178,7 @@ class _ShopAdventureState extends State<ShopAdventure>
               label: Text(_visits == 0 ? 'Запросити гостей' : 'Зустріти наступного гостя'),
             ),
           ),
-        if (_canPack && !_packing)
+        if (_canPack && !_packing && !_choosingShelfSpot)
           Align(alignment: Alignment.centerLeft, child: FilledButton.tonalIcon(
             key: const ValueKey('shop-start-bundles'),
             icon: const Icon(Icons.shopping_basket_rounded),
@@ -1104,7 +1208,9 @@ class _ShopAdventureState extends State<ShopAdventure>
             child: room,
           );
         }),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
+        if (!_listingRoom && !_workshop) Text('На вітрині: $_stocked із 3'),
+        if (_canRearrangeShelf) _shelfControls(),
         if (_packingOrder && _packingToy == null)
           Wrap(spacing: 6, children: [
             for (var i = 0; i < _toys.length; i++)
@@ -1168,7 +1274,7 @@ class _ShopAdventureState extends State<ShopAdventure>
         ]),
         FilledButton.tonalIcon(
           key: const ValueKey('shop-edit-room'),
-          onPressed: !_ready || _busy ? null : _editRoom,
+          onPressed: !_ready || _busy || _choosingShelfSpot ? null : _editRoom,
           icon: const Icon(Icons.handyman_rounded),
           label: const Text('Облаштувати кімнату'),
         ),
@@ -1214,13 +1320,6 @@ class _ShopAdventureState extends State<ShopAdventure>
         ] else if (!_listingRoom) ...[
           if (_trainShelf != null)
             const Text('Потяг з майстерні вже на ігровій вітрині.'),
-          Text('На вітрині: $_stocked із 3'),
-          if (_open && _hallLayout.count == 1) Wrap(spacing: 8, children: [
-            TextButton.icon(onPressed: _busy || _carry != null || _carryTrain ? null : () {
-              setState(() => _shelfX = _shelfX > .45 ? .32 : .60);
-              _save();
-            }, icon: const Icon(Icons.swap_horiz), label: const Text('Пересунути полицю')),
-          ]),
         ],
         if (_listingRoom && _inventoryFailed) TextButton(onPressed: _loadInventory,
           child: const Text('Не вдалося завантажити оголошення. Повторити')),

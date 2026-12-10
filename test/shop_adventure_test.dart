@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:toytown/shop_adventure.dart';
+import 'package:toytown/shop_shelves.dart';
+import 'package:toytown/listing.dart';
 import 'package:toytown/toytown_world.dart';
 
 const heroKey = ValueKey('my-shop-adventure-hero');
@@ -71,6 +73,77 @@ void main() {
     await tester.pumpAndSettle();
     expect(object('box'), findsOneWidget);
     expect(find.text('На вітрині: 0 із 3'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the pet walks then moves a loaded shelf; undo and reopen preserve the room', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 710));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    Widget game() => MaterialApp(
+      home: ShopAdventure(scope: 'shelf-move', name: 'Дружок',
+        hero: const Icon(Icons.pets, key: heroKey),
+        loadInventory: () async => (const <Listing>[], const ShopShelfLayout()),
+        onAddListing: (_, __) async => fail('Play must not change a listing'),
+      ),
+    );
+    Finder key(String value) => find.byKey(ValueKey(value));
+    Future<void> tap(Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+    double x(Finder finder) => tester.getCenter(finder).dx;
+    final shelf = object('shelf');
+    final toy = key('shop-shelf-toy-0');
+    final rearrange = key('shop-rearrange-shelf');
+    final left = key('shop-shelf-spot-left');
+    final undo = key('shop-shelf-undo');
+
+    await tester.pumpWidget(game());
+    await tester.pumpAndSettle();
+    await tap(object('door'));
+    await tap(object('box'));
+    await tap(object('toy-0'));
+    await tap(shelf);
+    final initialShelf = x(shelf);
+    final initialToy = x(toy);
+
+    await tap(rearrange);
+    await tap(find.text('Скасувати'));
+    expect(x(shelf), initialShelf);
+    await tap(rearrange);
+    await tester.ensureVisible(left);
+    await tester.pumpAndSettle();
+    await tester.tap(left);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 65));
+    expect(x(shelf), initialShelf, reason: 'The pet reaches the shelf before it slides');
+    expect(find.textContaining('Дружок пересуває'), findsOneWidget);
+    await tester.pumpAndSettle();
+    final moved = x(shelf);
+    expect(moved, lessThan(initialShelf - 40));
+    expect(x(toy) - initialToy, closeTo(moved - initialShelf, .5));
+    expect(find.text('На вітрині: 1 із 3'), findsOneWidget);
+    await tap(undo);
+    expect(x(shelf), closeTo(initialShelf, .5));
+    expect(undo, findsNothing);
+
+    await tap(rearrange);
+    await tap(left);
+    await tap(key('shop-mode-listings'));
+    expect(rearrange, findsNothing);
+    expect(x(shelf), closeTo(initialShelf, .5), reason: 'Listing shelves are separate');
+    expect(toy, findsNothing);
+    await tap(key('shop-mode-play'));
+    expect(x(shelf), closeTo(moved, .5));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(game());
+    await tester.pumpAndSettle();
+    expect(x(shelf), closeTo(moved, .5));
+    expect(toy, findsOneWidget);
+    expect(tester.getRect(shelf).right, lessThan(tester.getRect(object('door')).left));
     expect(tester.takeException(), isNull);
   });
 
