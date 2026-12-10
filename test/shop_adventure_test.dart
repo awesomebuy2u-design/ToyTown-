@@ -88,6 +88,10 @@ void main() {
     );
     Finder key(String value) => find.byKey(ValueKey(value));
     Future<void> tap(Finder finder) async {
+      if (finder.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(finder, 100,
+          scrollable: find.byType(Scrollable).first);
+      }
       await tester.ensureVisible(finder);
       await tester.pumpAndSettle();
       await tester.tap(finder);

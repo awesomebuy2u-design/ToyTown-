@@ -1208,9 +1208,7 @@ class _ShopAdventureState extends State<ShopAdventure>
             child: room,
           );
         }),
-        const SizedBox(height: 8),
-        if (!_listingRoom && !_workshop) Text('На вітрині: $_stocked із 3'),
-        if (_canRearrangeShelf) _shelfControls(),
+        const SizedBox(height: 12),
         if (_packingOrder && _packingToy == null)
           Wrap(spacing: 6, children: [
             for (var i = 0; i < _toys.length; i++)
@@ -1320,6 +1318,8 @@ class _ShopAdventureState extends State<ShopAdventure>
         ] else if (!_listingRoom) ...[
           if (_trainShelf != null)
             const Text('Потяг з майстерні вже на ігровій вітрині.'),
+          Text('На вітрині: $_stocked із 3'),
+          if (_canRearrangeShelf) _shelfControls(),
         ],
         if (_listingRoom && _inventoryFailed) TextButton(onPressed: _loadInventory,
           child: const Text('Не вдалося завантажити оголошення. Повторити')),
