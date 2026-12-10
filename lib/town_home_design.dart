@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'town_section_colors.dart';
+
 /// The main intents stay together on small phones.
 class TownStart extends StatelessWidget {
   const TownStart({
@@ -22,13 +24,17 @@ class TownStart extends StatelessWidget {
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Material(
-              color: const Color(0xffe4ddfa),
+              color: TownSection.play.surface,
               borderRadius: BorderRadius.circular(30),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 key: const ValueKey('world-open-games'),
                 onTap: play,
-                child: Stack(children: [
+                child: Ink(
+                  decoration: BoxDecoration(gradient: LinearGradient(
+                    colors: [TownSection.play.surface, Color(0xffcfb5fb)],
+                  )),
+                  child: Stack(children: [
                   Positioned(
                     top: -28,
                     right: -13,
@@ -52,10 +58,10 @@ class TownStart extends StatelessWidget {
                                     .headlineSmall
                                     ?.copyWith(
                                         fontWeight: FontWeight.w900,
-                                        color: const Color(0xff352659))),
+                                        color: TownSection.play.ink)),
                             const SizedBox(height: 4),
-                            const Text('Крамничка й пригоди',
-                                style: TextStyle(color: Color(0xff423364))),
+                            Text('Крамничка й пригоди',
+                                style: TextStyle(color: TownSection.play.ink)),
                           ])),
                       const SizedBox(width: 8),
                       ExcludeSemantics(
@@ -64,7 +70,7 @@ class TownStart extends StatelessWidget {
                                   width: 80, height: 78, child: hero))),
                     ]),
                   ),
-                ]),
+                ])),
               ),
             ),
             const SizedBox(height: 12),
@@ -73,7 +79,8 @@ class TownStart extends StatelessWidget {
               title: 'Знайти іграшку',
               subtitle: 'Назва або місто',
               icon: Icons.search_rounded,
-              tint: const Color(0xffcde8dc),
+              tint: TownSection.fair.surface,
+              section: TownSection.fair,
               onTap: search,
             ),
             if (addToy != null)
@@ -82,7 +89,8 @@ class TownStart extends StatelessWidget {
                 title: 'Додати іграшку',
                 subtitle: 'Продати, обміняти або подарувати',
                 icon: Icons.add_a_photo_outlined,
-                tint: const Color(0xffd9dcfb),
+                tint: TownSection.toy.surface,
+                section: TownSection.toy,
                 onTap: addToy,
               ),
             TownHomeLink(
@@ -90,7 +98,8 @@ class TownStart extends StatelessWidget {
               title: 'Для батьків',
               subtitle: 'Обміни й дозволи',
               icon: Icons.lock_outline_rounded,
-              tint: const Color(0xfff7e1b8),
+              tint: TownSection.family.surface,
+              section: TownSection.family,
               onTap: family,
             ),
           ]),
@@ -107,8 +116,10 @@ class TownHomeLink extends StatelessWidget {
     required this.tint,
     required this.onTap,
     this.pendingCount,
+    this.section,
   });
   final int? pendingCount;
+  final TownSection? section;
   final String title;
   final String? subtitle;
   final IconData icon;
@@ -119,7 +130,7 @@ class TownHomeLink extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 7),
         child: Material(
-          color: const Color(0xfffffdf8),
+          color: section?.surface ?? const Color(0xfffffdf8),
           borderRadius: BorderRadius.circular(22),
           clipBehavior: Clip.antiAlias,
           child: ListTile(
@@ -127,15 +138,15 @@ class TownHomeLink extends StatelessWidget {
             contentPadding: const EdgeInsets.fromLTRB(10, 3, 8, 3),
             leading: CircleAvatar(
               radius: 19,
-              backgroundColor: tint,
-              foregroundColor: const Color(0xff343552),
+              backgroundColor: section?.accent ?? tint,
+              foregroundColor: section == null ? const Color(0xff343552) : Colors.white,
               child: Icon(icon, size: 20),
             ),
             title: Text(title,
-                style: const TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: subtitle == null ? null : Text(subtitle!),
+                style: TextStyle(color: section?.ink, fontWeight: FontWeight.w700)),
+            subtitle: subtitle == null ? null : Text(subtitle!, style: TextStyle(color: section?.ink)),
             trailing: (pendingCount ?? 0) == 0
-                ? const Icon(Icons.chevron_right_rounded, size: 22)
+                ? Icon(Icons.chevron_right_rounded, size: 22, color: section?.ink)
                 : Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -176,14 +187,14 @@ class TownPlayBoard extends StatelessWidget {
               key: const ValueKey('world-open-playroom'),
               title: 'Ігрова кімната',
               icon: Icons.weekend_rounded,
-              color: const Color(0xfffae1c6),
+              color: TownSection.toy.surface,
               onTap: room,
             ),
             _PlayTile(
               key: const ValueKey('game-pet'),
               title: 'Улюбленець',
               icon: Icons.pets_rounded,
-              color: const Color(0xffd6ecdc),
+              color: TownSection.pet.surface,
               onTap: pet,
             ),
           ]),
@@ -193,14 +204,14 @@ class TownPlayBoard extends StatelessWidget {
               key: const ValueKey('world-open-quests'),
               title: 'Квести й касети',
               icon: Icons.album_rounded,
-              color: const Color(0xffeddef8),
+              color: TownSection.play.surface,
               onTap: quests,
             ),
             _PlayTile(
               key: const ValueKey('game-mini'),
               title: 'Мініігри',
               icon: Icons.extension_rounded,
-              color: const Color(0xffd9eaf6),
+              color: TownSection.fair.surface,
               onTap: miniGames,
             ),
           ]),
