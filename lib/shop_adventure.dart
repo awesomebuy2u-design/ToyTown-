@@ -490,7 +490,7 @@ class _ShopAdventureState extends State<ShopAdventure>
             child: widget.hero, mood: _petMood, cue: _petCue,
           )),
           const SizedBox(width: 10),
-          const Expanded(child: Text('Друге життя іграшки', style: TextStyle(
+          const Expanded(child: Text('Від фото до нової домівки', style: TextStyle(
             color: Color(0xff1e3d64), fontSize: 19, fontWeight: FontWeight.w900,
           ))),
         ]),
@@ -1215,8 +1215,8 @@ class _ShopAdventureState extends State<ShopAdventure>
             ),
           ],
         ),
-        if (_listingRoom) _showcaseGuide() else _ShopGuideBanner(
-          title: _listingRoom ? 'Справжні іграшки' : _workshop ? 'Майстерня іграшок'
+        _ShopGuideBanner(
+          title: _listingRoom ? 'Друге життя іграшки' : _workshop ? 'Майстерня іграшок'
             : _carryTrain ? 'Потяг на вітрину'
             : _packingOrder ? 'Набір ${_deliveryCount + 1} із ${_bundleOrders.length}'
             : _welcoming ? 'Гість ${_visits + 1} із ${_shopGuests.length}'
@@ -1382,6 +1382,7 @@ class _ShopAdventureState extends State<ShopAdventure>
           Text('На вітрині: $_stocked із 3'),
           if (_canRearrangeShelf) _shelfControls(),
         ],
+        if (_listingRoom) ...[const SizedBox(height: 8), _showcaseGuide()],
         if (_listingRoom && _inventoryFailed) TextButton(onPressed: _loadInventory,
           child: const Text('Не вдалося завантажити оголошення. Повторити')),
         if (_saveFailed) TextButton(

@@ -30,6 +30,10 @@ void main() {
     Finder key(String name) => find.byKey(ValueKey(name));
     Future<void> tap(String name) async {
       final target = key(name);
+      if (target.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(target, name == 'shop-mode-play' ? -90 : 90,
+          scrollable: find.byType(Scrollable).first);
+      }
       await tester.ensureVisible(target);
       await tester.pump();
       await tester.tap(target);
@@ -38,7 +42,7 @@ void main() {
 
     expect(key('shop-guide-box'), findsOneWidget);
     await tap('shop-mode-listings');
-    expect(find.text('Справжні іграшки'), findsOneWidget);
+    expect(find.text('Друге життя іграшки'), findsOneWidget);
     expect(key('shop-adventure-box'), findsNothing);
     // The listing shelf works before the game box is opened.
     await tap('shop-adventure-shelf');
