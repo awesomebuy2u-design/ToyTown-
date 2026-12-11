@@ -10,6 +10,7 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:toytown/main.dart';
+import 'package:toytown/shelf_listing_menu.dart';
 
 void main() {
   testWidgets('a child can open photos and drafts directly from home or play',
@@ -50,7 +51,7 @@ void main() {
     expect(find.byKey(const ValueKey('toy-photo-gallery')), findsOneWidget);
   });
 
-  testWidgets('the photo reaches only a pending draft without a guardian proof',
+  testWidgets('the photo and selected shelf kind reach only a pending draft',
       (tester) async {
     const owner = '00000000-0000-4000-8000-000000000001';
     const family = '00000000-0000-4000-8000-000000000002';
@@ -133,6 +134,9 @@ void main() {
                         builder: (_) => AddListingScreen(
                               childEntry: true,
                               account: client,
+                              shelf: 1,
+                              shelfLabel: 'Обмін',
+                              shelfDeal: ShelfListingDeal.exchange,
                               selectPhoto: (source) async {
                                 sources.add(source);
                                 return source == ImageSource.camera
@@ -188,7 +192,9 @@ void main() {
             .join('; '));
     expect(draft?['status'], 'pending');
     expect(draft?['city'], 'Полтава');
-    expect(draft?['deal_type'], 'gift');
+    expect(draft?['deal_type'], 'exchange');
+    expect(draft?['preferred_shelf'], 1);
+    expect(draft?['price'], isNull);
     expect(draft?['family_id'], family);
     expect(draft?['photo_path'], photoKey);
     expect(find.text('Оголошення надіслано батькам на підтвердження.'),

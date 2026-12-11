@@ -83,7 +83,7 @@ void main() {
       home: ShopAdventure(scope: 'shelf-move', name: 'Дружок',
         hero: const Icon(Icons.pets, key: heroKey),
         loadInventory: () async => (const <Listing>[], const ShopShelfLayout()),
-        onAddListing: (_, __) async => fail('Play must not change a listing'),
+        onAddListing: (_, __, ___) async => fail('Play must not change a listing'),
       ),
     );
     Finder key(String value) => find.byKey(ValueKey(value));

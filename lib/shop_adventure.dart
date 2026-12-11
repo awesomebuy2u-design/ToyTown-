@@ -1,5 +1,6 @@
 import 'listing.dart';
 import 'shop_shelves.dart';
+import 'shelf_listing_menu.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -160,7 +161,7 @@ class ShopAdventure extends StatefulWidget {
   final String scope;
   final Future<(List<Listing>, ShopShelfLayout)> Function()? loadInventory;
   final Future<String> Function(String)? signPhoto;
-  final Future<void> Function(int shelf, String label)? onAddListing;
+  final Future<void> Function(int shelf, String label, ShelfListingDeal deal)? onAddListing;
   final Future<void> Function(Listing)? onOpenListing;
   final Future<void> Function(List<String>)? onPublishLabels;
 
@@ -477,7 +478,11 @@ class _ShopAdventureState extends State<ShopAdventure>
 
   Future<void> _addToShowcase(int shelf, String label) {
     final add = widget.onAddListing;
-    return add == null ? Future<void>.value() : _runListingFlow(() => add(shelf, label));
+    if (add == null) return Future<void>.value();
+    return _runListingFlow(() async {
+      final deal = await chooseShelfListingDeal(context, shelf, label);
+      if (mounted && deal != null) await add(shelf, label, deal);
+    });
   }
 
   Widget _showcaseGuide() => Card(
@@ -501,11 +506,11 @@ class _ShopAdventureState extends State<ShopAdventure>
           _ShowcaseStep(Icons.family_restroom, '3. Підтвердить дорослий'),
         ]),
         const SizedBox(height: 8),
-        const Text('Обери полицю. Фото з’явиться тут, а інші родини побачать оголошення лише після підтвердження.'),
+        const Text('Натисни полицю, щоб додати іграшку. Підпис полиці підкаже, що з нею можна зробити.'),
         if (widget.onAddListing != null)
           TextButton.icon(
             key: const ValueKey('shop-showcase-add'),
-            onPressed: !_ready || _busy ? null : () => _addToShowcase(0, _hallLayout.labels.first),
+            onPressed: !_ready || _busy ? null : () => _addToShowcase(0, _showcaseLabel(0)),
             icon: const Icon(Icons.add_a_photo_outlined),
             label: const Text('Додати іграшку на вітрину'),
           ),
@@ -1038,10 +1043,13 @@ class _ShopAdventureState extends State<ShopAdventure>
     );
   }
 
+  String _showcaseLabel(int shelf) {
+    final local = shelf < _hallLayout.count ? _hallLayout.labels[shelf] : '';
+    return local.trim().isEmpty ? _inventory.$2.labelAt(shelf) : local;
+  }
+
   Widget _shelf(int shelf, double center, double viewport) {
-    final localLabel = shelf < _layout.count ? _layout.labels[shelf] : '';
-    final label = _listingRoom && localLabel.isEmpty
-        ? _inventory.$2.labelAt(shelf) : localLabel;
+    final label = _listingRoom ? _showcaseLabel(shelf) : _layout.labels[shelf];
     final stocking = !_workshop && !_listingRoom && (_carry != null || _carryTrain);
     final showTrain = !_workshop && !_listingRoom && _trainShelf == shelf && _trainReady;
     final single = !_listingRoom && !_workshop && _layout.count == 1;
@@ -1086,12 +1094,7 @@ class _ShopAdventureState extends State<ShopAdventure>
           if (label.isNotEmpty) Positioned(left: 4, right: 4, top: box.maxHeight * .09,
             child: DecoratedBox(decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(8),
-              color: switch (label) {
-                'Дарую' => const Color(0xffffe4a8),
-                'Обміняю' => const Color(0xffcfecdf),
-                'Продам' => const Color(0xffedd9ef),
-                _ => const Color(0xfffff4dc),
-              },
+              color: ShelfListingDeal.forLabel(label)?.color ?? const Color(0xfffff4dc),
             ), child: Center(child: Padding(
               padding: const EdgeInsets.all(3),
               child: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis,

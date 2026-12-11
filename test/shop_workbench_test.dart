@@ -44,7 +44,7 @@ void main() {
           home: ShopAdventure(
             hero: const Icon(Icons.pets),
             name: 'Дружок',
-            onAddListing: (shelf, _) async => listings.add(shelf),
+            onAddListing: (shelf, _, __) async => listings.add(shelf),
           ),
         );
     Future<void> restart() async {

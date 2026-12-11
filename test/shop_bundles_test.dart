@@ -25,7 +25,7 @@ void main() {
         home: ShopAdventure(
           hero: const Icon(Icons.pets),
           name: 'Дружок',
-          onAddListing: (_, __) async { listings++; },
+          onAddListing: (_, __, ___) async { listings++; },
         ));
     Finder key(String name) => find.byKey(ValueKey(name));
     Future<void> tap(String id) async {

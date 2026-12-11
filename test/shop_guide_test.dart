@@ -23,7 +23,7 @@ void main() {
       home: ShopAdventure(
         hero: const Icon(Icons.pets),
         name: 'Дружок',
-        onAddListing: (index, _) async => additions.add(index),
+        onAddListing: (index, _, __) async => additions.add(index),
       ),
     ));
     await tester.pumpAndSettle();
@@ -46,6 +46,8 @@ void main() {
     expect(key('shop-adventure-box'), findsNothing);
     // The listing shelf works before the game box is opened.
     await tap('shop-adventure-shelf');
+    expect(additions, isEmpty);
+    await tap('shelf-listing-gift');
     expect(additions, [0]);
 
     await tap('shop-mode-play');
@@ -83,7 +85,7 @@ void main() {
       onOpenListing: (item) async {
         opened = item.id;
       },
-      onAddListing: (_, __) async {},
+      onAddListing: (_, __, ___) async {},
     )));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('shop-mode-listings')));

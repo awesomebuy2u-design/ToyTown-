@@ -17,7 +17,7 @@ Widget game() => MaterialApp(
       home: ShopAdventure(
         hero: const Icon(Icons.pets),
         name: 'Дружок',
-        onAddListing: (_, __) async {},
+        onAddListing: (_, __, ___) async {},
       ),
     );
 

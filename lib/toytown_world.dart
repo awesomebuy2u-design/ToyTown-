@@ -10,6 +10,7 @@ import 'town_home_design.dart';
 import 'town_section_colors.dart';
 import 'parent_inbox.dart';
 import 'shop_shelves.dart';
+import 'shelf_listing_menu.dart';
 import 'shop_adventure.dart';
 import 'listing.dart';
 import 'app_version.dart';
@@ -32,7 +33,7 @@ class ToyTownWorld extends StatefulWidget {
   final VoidCallback? openMyListings, openChats, openWorkshop, openAgreements;
   final Future<void> Function()? openToyIdea, openChildListing, openReview, openParentForShelf;
   final Future<void> Function(Listing)? openOwnListing;
-  final Future<void> Function(int, {String? label})? addShelfToy;
+  final Future<void> Function(int, {String? label, ShelfListingDeal? deal})? addShelfToy;
   final Future<void> Function(String family, List<String> labels)? publishShelfLabels;
 
   @override
@@ -850,9 +851,9 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
               }
               await openShopFlow(() => widget.publishShelfLabels!(family, labels));
             },
-            onAddListing: widget.addShelfToy == null ? null : (shelf, label) async {
+            onAddListing: widget.addShelfToy == null ? null : (shelf, label, deal) async {
               if (client?.auth.currentUser?.id != account || !mounted) return;
-              await openShopFlow(() => widget.addShelfToy!(shelf, label: label));
+              await openShopFlow(() => widget.addShelfToy!(shelf, label: label, deal: deal));
             },
           );
         },
@@ -1024,7 +1025,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
                   repository: online && familyId != null ? SupabaseShopShelvesRepository(widget.client!) : null,
                   familyId: familyId, refreshVersion: shelfRefresh, demo: !online, theme: shopTheme, front: shopFront,
                   balloons: decorated, flowers: flowers, awning: awning,
-                  onOpen: widget.openOwnListing, onManage: widget.openMyListings, onAdd: widget.addShelfToy == null ? null : (shelf) => widget.addShelfToy!(shelf)),
+                  onOpen: widget.openOwnListing, onManage: widget.openMyListings, onAdd: widget.addShelfToy == null ? null : (shelf, label, deal) => widget.addShelfToy!(shelf, label: label, deal: deal)),
               ],
             ),
             ExpansionTile(

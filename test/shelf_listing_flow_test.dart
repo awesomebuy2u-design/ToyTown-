@@ -7,6 +7,7 @@ import 'package:toytown/listing.dart';
 import 'package:toytown/listing_photo_viewer.dart';
 import 'package:toytown/main.dart';
 import 'package:toytown/shop_adventure.dart';
+import 'package:toytown/shelf_listing_menu.dart';
 import 'package:toytown/shop_photo_miniature.dart';
 import 'package:toytown/shop_shelves.dart';
 
@@ -101,12 +102,19 @@ void main() {
               onOpenListing: (item) async => Navigator.of(
                 context,
               ).push<void>(MaterialPageRoute(builder: (_) => details(item))),
-              onAddListing: (shelf, label) async {
-                expect((shelf, label), (1, 'Продам'));
+              onAddListing: (shelf, label, deal) async {
+                expect(
+                  (shelf, label, deal),
+                  (1, 'Продам', ShelfListingDeal.sale),
+                );
                 await Navigator.of(context).push<void>(
                   MaterialPageRoute(
-                    builder: (_) =>
-                        AddListingScreen(shelf: shelf, shelfLabel: label, childEntry: true),
+                    builder: (_) => AddListingScreen(
+                      shelf: shelf,
+                      shelfLabel: label,
+                      shelfDeal: deal,
+                      childEntry: true,
+                    ),
                   ),
                 );
                 // Simulate the server returning the newly submitted pending draft.
@@ -132,6 +140,14 @@ void main() {
       await tap('shop-mode-listings');
       expect(find.text('Друге життя іграшки'), findsOneWidget);
       await tap('shop-adventure-shelf-1');
+      expect(find.byType(AddListingScreen), findsNothing);
+      expect(find.text('Додати оголошення'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('shelf-listing-exchange')),
+        findsNothing,
+      );
+      expect(find.byKey(const ValueKey('shelf-listing-gift')), findsNothing);
+      await tap('shelf-listing-sale');
       expect(find.text('Полиця 2 · Продам'), findsOneWidget);
       expect(find.text('Сфотографувати іграшку'), findsOneWidget);
       expect(find.text('Ціна, грн'), findsOneWidget);
@@ -141,6 +157,81 @@ void main() {
       await tap('room-listing-ведмедик');
       expect(find.text('Опис ведмедик'), findsOneWidget);
       expect(find.text('На перевірці'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'unlabeled shelf offers all types and cancel does not start a draft',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 780));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      var calls = 0;
+      ShelfListingDeal? picked;
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(1.4)),
+            child: child!,
+          ),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () async {
+                  final deal = await chooseShelfListingDeal(
+                    context,
+                    0,
+                    'Мої іграшки',
+                  );
+                  if (deal != null) {
+                    calls++;
+                    picked = deal;
+                  }
+                },
+                child: const Text('Відкрити полицю'),
+              ),
+            ),
+          ),
+        ),
+      );
+      Future<void> tap(Finder target) async {
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.text('Відкрити полицю'));
+      for (final deal in ShelfListingDeal.values) {
+        expect(
+          find.byKey(ValueKey('shelf-listing-${deal.name}')),
+          findsOneWidget,
+        );
+      }
+      await tap(find.text('Скасувати'));
+      expect(calls, 0);
+      await tap(find.text('Відкрити полицю'));
+      await tap(find.byKey(const ValueKey('shelf-listing-exchange')));
+      expect(calls, 1);
+      expect(picked, ShelfListingDeal.exchange);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  test(
+    'shelf labels recognize section names and the original label presets',
+    () {
+      for (final (label, deal) in [
+        (' ПРОДАЖ ', ShelfListingDeal.sale),
+        ('Продам', ShelfListingDeal.sale),
+        ('Обмін', ShelfListingDeal.exchange),
+        ('Обміняю', ShelfListingDeal.exchange),
+        ('Дарування', ShelfListingDeal.gift),
+        ('Дарую', ShelfListingDeal.gift),
+      ]) {
+        expect(ShelfListingDeal.forLabel(label), deal);
+      }
+      expect(ShelfListingDeal.forLabel('Машинки'), isNull);
+      expect(ShelfListingDeal.forLabel(null), isNull);
     },
   );
 
