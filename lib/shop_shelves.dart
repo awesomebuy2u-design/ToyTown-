@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'listing.dart';
+import 'shelf_listing_menu.dart';
 
 class ShopShelfLayout {
   const ShopShelfLayout({this.shelfCount = 3, this.placements = const {}, this.labels = const []});
@@ -620,7 +621,7 @@ class OwnShopShelves extends StatefulWidget {
   final bool balloons, flowers, awning, demo;
   final Future<void> Function(Listing)? onOpen;
   final VoidCallback? onManage;
-  final Future<void> Function(int)? onAdd;
+  final Future<void> Function(int, String, ShelfListingDeal)? onAdd;
   @override
   State<OwnShopShelves> createState() => _OwnShopShelvesState();
 }
@@ -632,6 +633,7 @@ class _OwnShopShelvesState extends State<OwnShopShelves> {
   ShopShelfLayout layout = const ShopShelfLayout();
   bool loading = false, busy = false, dirty = false, preview = false;
   bool hasInventory = false;
+  bool _addingListing = false;
   bool refreshAfterSave = false;
   String? error, saved;
   String? loadedScope;
@@ -845,8 +847,17 @@ class _OwnShopShelvesState extends State<OwnShopShelves> {
           onMove: move,
           onAdd: connected && !loading && !busy && !preview && !widget.demo && widget.onAdd != null
               ? (shelf) async {
-                  await widget.onAdd!(shelf);
-                  if (mounted) await load();
+                  if (_addingListing) return;
+                  _addingListing = true;
+                  final label = layout.labelAt(shelf);
+                  try {
+                    final deal = await chooseShelfListingDeal(context, shelf, label);
+                    if (!mounted || deal == null) return;
+                    await widget.onAdd?.call(shelf, label, deal);
+                    if (mounted) await load();
+                  } finally {
+                    _addingListing = false;
+                  }
                 } : null,
           loadPhoto: widget.repository?.photo,
           onOpen:

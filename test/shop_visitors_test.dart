@@ -39,7 +39,7 @@ void main() {
           home: ShopAdventure(
             hero: const Icon(Icons.pets),
             name: 'Дружок',
-            onAddListing: (index, _) async => added.add(index),
+            onAddListing: (index, _, __) async => added.add(index),
           ),
         );
     await tester.pumpWidget(game());

@@ -17,6 +17,7 @@ import 'listing_thumbnail.dart';
 import 'listing_photo_viewer.dart';
 import 'listing_photo_upload.dart';
 import 'shelf_label_approval.dart';
+import 'shelf_listing_menu.dart';
 import 'listing_draft_submission.dart';
 import 'toy_idea.dart';
 import 'family_shops.dart';
@@ -168,10 +169,10 @@ class WorldScreen extends StatelessWidget {
       ),
     )),
     openChats: () => openOnline(context, 5),
-    addShelfToy: (shelf, {label}) async {
+    addShelfToy: (shelf, {label, deal}) async {
       await Navigator.of(context).push(MaterialPageRoute<bool>(builder: (_) =>
-        hasBackend ? AuthGate(childListing: true, childShelf: shelf, childShelfLabel: label)
-          : AddListingScreen(shelf: shelf, shelfLabel: label, childEntry: true)));
+        hasBackend ? AuthGate(childListing: true, childShelf: shelf, childShelfLabel: label, childShelfDeal: deal)
+          : AddListingScreen(shelf: shelf, shelfLabel: label, shelfDeal: deal, childEntry: true)));
     },
     publishShelfLabels: (family, labels) => Navigator.of(context).push<void>(
       MaterialPageRoute(builder: (_) => AuthGate(labelRequest: (family: family, labels: labels))),
@@ -206,12 +207,13 @@ class SetupScreen extends StatelessWidget {
 
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key, this.initialTab = 0, this.shops = false, this.browsing = false,
-    this.exchangeFirst = false, this.contactListing, this.labelRequest, this.partners = false, this.compareListing, this.decorPacksPet, this.linkedListingId, this.linkedContact = false, this.childListing = false, this.childShelf, this.childShelfLabel,
+    this.exchangeFirst = false, this.contactListing, this.labelRequest, this.partners = false, this.compareListing, this.decorPacksPet, this.linkedListingId, this.linkedContact = false, this.childListing = false, this.childShelf, this.childShelfLabel, this.childShelfDeal,
     this.exchangePair, this.exchangeOwner});
   final int initialTab;
   final bool shops, browsing, exchangeFirst, partners, childListing;
   final int? childShelf;
   final String? childShelfLabel;
+  final ShelfListingDeal? childShelfDeal;
   final Widget? decorPacksPet;
   final Listing? contactListing, compareListing;
   final String? linkedListingId;
@@ -267,7 +269,7 @@ class AuthGate extends StatelessWidget {
       // Family sign-in gives access to drafting, not to approving or publishing.
       if (childListing) return AddListingScreen(
         key: ValueKey(('child-listing', session.user.id)),
-        childEntry: true, shelf: childShelf, shelfLabel: childShelfLabel,
+        childEntry: true, shelf: childShelf, shelfLabel: childShelfLabel, shelfDeal: childShelfDeal,
       );
       if (linkedListingId case final id? when !linkedContact) {
         return PublicListingLinkScreen(
@@ -1544,13 +1546,14 @@ class StatusChip extends StatelessWidget {
 }
 
 class AddListingScreen extends StatefulWidget {
-  const AddListingScreen({super.key, this.shelf, this.shelfLabel, this.initialIdea,
+  const AddListingScreen({super.key, this.shelf, this.shelfLabel, this.shelfDeal, this.initialIdea,
     this.childEntry = false, this.selectPhoto, this.account});
   final bool childEntry;
   final SupabaseClient? account;
   final Future<XFile?> Function(ImageSource)? selectPhoto;
   final int? shelf;
   final String? shelfLabel;
+  final ShelfListingDeal? shelfDeal;
   final ToyIdea? initialIdea;
   @override
   State<AddListingScreen> createState() => _AddListingScreenState();
@@ -1569,12 +1572,6 @@ class _AddListingScreenState extends State<AddListingScreen> {
   @override
   void initState() {
     super.initState();
-    deal = switch (widget.shelfLabel) {
-      'Дарую' => 'gift',
-      'Обміняю' => 'exchange',
-      'Продам' => 'sale',
-      _ => deal,
-    };
     final idea = widget.initialIdea;
     if (idea != null) {
       title.text = idea.title;
@@ -1584,6 +1581,7 @@ class _AddListingScreenState extends State<AddListingScreen> {
       deal = idea.format.name;
       if (deal == 'sale') price.text = idea.price?.toString() ?? '';
     }
+    deal = (widget.shelfDeal ?? ShelfListingDeal.forLabel(widget.shelfLabel))?.name ?? deal;
     loadCity();
   }
   Future<void> loadCity() async {
@@ -1809,7 +1807,15 @@ class _AddListingScreenState extends State<AddListingScreen> {
       TextField(controller: title, enabled: editing, maxLength: 80,
         decoration: InputDecoration(labelText: 'Назва іграшки',
           border: const OutlineInputBorder(), suffixIcon: widget.childEntry ? null : mic(title))),
-      dealControl(),
+      if (widget.shelfDeal case final selected?)
+        ListTile(
+          key: ValueKey('toy-deal-${selected.name}'),
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(selected.icon),
+          title: Text(selected.action),
+        )
+      else
+        dealControl(),
       if (deal == 'sale') ...[
         const SizedBox(height: 8),
         TextField(controller: price, enabled: editing, keyboardType: TextInputType.number,
