@@ -112,6 +112,54 @@ void main() {
     expect(seen.single.deal, ParentDeal.gift);
   });
 
+  testWidgets('adult approvals are first and each card opens its type of toy', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 690));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final steps = <int>[];
+    final deals = <ParentDeal>[];
+    final items = [
+      for (final (kind, title) in const [('gift', 'Пазл'), ('sale', 'Машинка'), ('exchange', 'Потяг')])
+        Listing.fromMap({'id': kind, 'title': title, 'deal_type': kind, 'price': 100}),
+    ];
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.35)),
+        child: child!,
+      ),
+      home: Builder(builder: (context) => Scaffold(body: ParentHub(
+        addListing: () {}, open: steps.add, more: () {},
+        browseDeal: (deal) {
+          deals.add(deal);
+          Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => Scaffold(
+            appBar: AppBar(), body: CatalogScreen(readOnly: true, initialDealType: deal.code, loadListings: () async => items),
+          )));
+        },
+      ))),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('parent-section-2')));
+    await tester.tap(find.byKey(const ValueKey('parent-section-6')));
+    expect(steps, [2, 6]);
+    for (final (deal, title) in const [(ParentDeal.exchange, 'Потяг'),
+        (ParentDeal.gift, 'Пазл'), (ParentDeal.sale, 'Машинка')]) {
+      final tile = find.byKey(ValueKey('parent-browse-${deal.code}'));
+      if (tile.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(tile, 100, scrollable: find.byType(Scrollable).first);
+      }
+      await tester.ensureVisible(tile);
+      await tester.pumpAndSettle();
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      expect(deals.last, deal);
+      for (final other in items) {
+        expect(find.text(other.title), other.title == title ? findsOneWidget : findsNothing);
+      }
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('non-toys stay out of the child-facing toy catalog',
       (tester) async {
     await tester.pumpWidget(MaterialApp(

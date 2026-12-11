@@ -852,11 +852,6 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
             },
             onAddListing: widget.addShelfToy == null ? null : (shelf, label) async {
               if (client?.auth.currentUser?.id != account || !mounted) return;
-              if (account == null || familyId == null) {
-                if (widget.openParentForShelf != null) await widget.openParentForShelf!();
-                else widget.openParent();
-                return;
-              }
               await openShopFlow(() => widget.addShelfToy!(shelf, label: label));
             },
           );
