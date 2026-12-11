@@ -1,5 +1,4 @@
 import 'listing.dart';
-import 'listing_thumbnail.dart';
 import 'shop_shelves.dart';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -9,6 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'dimensional_toy.dart';
 import 'shop_room_layout.dart';
+import 'shop_pet_performance.dart';
+import 'shop_photo_miniature.dart';
 import 'shop_journal.dart';
 import 'shop_trophy.dart';
 import 'town_section_colors.dart';
@@ -177,6 +178,13 @@ class _ShopAdventureState extends State<ShopAdventure>
   Offset _to = const Offset(.49, .88);
   double _shelfX = .59;
   bool _choosingShelfSpot = false;
+  ShopPetMood _petMood = ShopPetMood.curious;
+  int _petCue = 0;
+  void _react(ShopPetMood mood) {
+    _petMood = mood;
+    _petCue++;
+  }
+
   double? _shelfDestination;
   double? _previousShelfX;
   Offset? _walkVia;
@@ -419,6 +427,7 @@ class _ShopAdventureState extends State<ShopAdventure>
     if (_showListings == listings || !_ready || _busy || _choosingShelfSpot || _listingFlow) return;
     setState(() {
       _showListings = listings;
+      _react(ShopPetMood.curious);
       _carryTrain = false;
       _pauseVisits();
       _pausePacking();
@@ -454,13 +463,55 @@ class _ShopAdventureState extends State<ShopAdventure>
   Future<void> _runListingFlow(Future<void> Function() action) async {
     if (_listingFlow || _busy || (!_listingRoom && _carry != null)) return;
     _listingFlow = true;
+    final before = _inventory.$1.map((item) => item.id).toSet();
     try {
       await action();
       if (mounted) await _loadInventory();
+      if (mounted && _inventory.$1.any((item) => item.status == 'pending' && !before.contains(item.id))) {
+        setState(() => _react(ShopPetMood.proud));
+      }
     } finally {
       _listingFlow = false;
     }
   }
+
+  Future<void> _addToShowcase(int shelf, String label) {
+    final add = widget.onAddListing;
+    return add == null ? Future<void>.value() : _runListingFlow(() => add(shelf, label));
+  }
+
+  Widget _showcaseGuide() => Card(
+    color: const Color(0xffe8f5ff),
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          SizedBox.square(dimension: 57, child: ShopPetPerformance(
+            child: widget.hero, mood: _petMood, cue: _petCue,
+          )),
+          const SizedBox(width: 10),
+          const Expanded(child: Text('Друге життя іграшки', style: TextStyle(
+            color: Color(0xff1e3d64), fontSize: 19, fontWeight: FontWeight.w900,
+          ))),
+        ]),
+        const SizedBox(height: 8),
+        const Wrap(spacing: 8, runSpacing: 6, children: [
+          _ShowcaseStep(Icons.camera_alt_outlined, '1. Фото'),
+          _ShowcaseStep(Icons.edit_outlined, '2. Назва й опис'),
+          _ShowcaseStep(Icons.family_restroom, '3. Підтвердить дорослий'),
+        ]),
+        const SizedBox(height: 8),
+        const Text('Обери полицю. Фото з’явиться тут, а інші родини побачать оголошення лише після підтвердження.'),
+        if (widget.onAddListing != null)
+          TextButton.icon(
+            key: const ValueKey('shop-showcase-add'),
+            onPressed: !_ready || _busy ? null : () => _addToShowcase(0, _hallLayout.labels.first),
+            icon: const Icon(Icons.add_a_photo_outlined),
+            label: const Text('Додати іграшку на вітрину'),
+          ),
+      ]),
+    ),
+  );
 
   List<Listing> _realToys(int shelf) {
     final (toys, layout) = _inventory;
@@ -698,7 +749,7 @@ class _ShopAdventureState extends State<ShopAdventure>
     if (!_ready) return 'Відчиняємо крамничку…';
     if (_choosingShelfSpot) return 'Куди поставити полицю? Обери місце. Іграшки залишаться на ній.';
     if (_shelfDestination != null) return '${widget.name} пересуває полицю разом з іграшками.';
-    if (_listingRoom) return 'Торкнися полиці, щоб додати оголошення, або фото, щоб його відкрити. Публікує дорослий.';
+    if (_listingRoom) return 'Торкнися полиці, щоб додати іграшку.';
     if (_workshop) {
       if (_trainCare == 0) return 'На верстаку старий потяг. Торкнися його, щоб витерти пил.';
       if (_trainCare == 1) return 'Тепер прикріпи коліщатко. Торкнися верстака ще раз.';
@@ -846,6 +897,7 @@ class _ShopAdventureState extends State<ShopAdventure>
             at(.14, .59, .25, .19, _object('box', 'Розпакувати коробку з полицею',
               const _Prop(kind: 'box'), () => _go(const Offset(.29, .80), () {
                 _open = true;
+                _react(ShopPetMood.excited);
                 _save();
               })))
           else ...[
@@ -874,7 +926,7 @@ class _ShopAdventureState extends State<ShopAdventure>
                   ), child: Padding(padding: const EdgeInsets.all(7),
                     child: _toy(i, viewport * .105))),
                   _carry != null ? null : () => _go(Offset(.18 + i * .17, .87),
-                    () => _carry = i))),
+                    () { _carry = i; _react(ShopPetMood.thoughtful); }))),
           ],
         ] else ...[
           at(.07, .29, .23, .45, _object('back-room', 'До торгової зали',
@@ -966,7 +1018,9 @@ class _ShopAdventureState extends State<ShopAdventure>
                   tint: const Color(0xff583a40))),
             at(feet.dx - heroWidth / 2, feet.dy - heroHeight * .94 - hop,
               heroWidth, heroHeight, Stack(fit: StackFit.expand, children: [
-                Transform.flip(flipX: left, child: widget.hero),
+                Transform.flip(flipX: left, child: ShopPetPerformance(
+                  child: widget.hero, mood: _petMood, cue: _petCue,
+                )),
                 if ((_carry ?? _guestCarry ?? _packingToy) case final toy?)
                   Align(alignment: const Alignment(.79, .60),
                     child: _toy(toy, viewport * .105)),
@@ -1021,10 +1075,12 @@ class _ShopAdventureState extends State<ShopAdventure>
           _stock |= 1 << toy;
           _placements[toy] = shelf;
           _carry = null;
+          _react(_complete ? ShopPetMood.excited : ShopPetMood.proud);
           _save();
-        }) : add ? () => _runListingFlow(() => widget.onAddListing!(shelf, label))
+        }) : add ? () => _addToShowcase(shelf, label)
           : objects.isNotEmpty ? () => setState(() => _toyPulse++) : null,
         child: LayoutBuilder(builder: (_, box) {
+          final visibleToys = box.maxWidth >= 125 ? 2 : 1;
           final shelfImage = Stack(fit: StackFit.expand, children: [
           const _Prop(kind: 'shelf'),
           if (label.isNotEmpty) Positioned(left: 4, right: 4, top: box.maxHeight * .09,
@@ -1050,24 +1106,24 @@ class _ShopAdventureState extends State<ShopAdventure>
               ))),
             ),
           if (realToys.isNotEmpty && widget.onOpenListing != null && !stocking)
-            Positioned(left: 5, right: 9, bottom: box.maxHeight * .13,
-              height: box.maxHeight * .25,
+            Positioned(left: 5, right: 9, bottom: box.maxHeight * .16,
+              height: box.maxHeight * .43,
               child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                for (final item in realToys.take(1))
+                for (final item in realToys.take(visibleToys))
                   Expanded(child: FittedBox(fit: BoxFit.scaleDown, child: Tooltip(
                     message: item.status == 'pending' ? '${item.title} · На підтвердженні' : item.title,
                     child: KeyedSubtree(key: ValueKey('room-listing-${item.id}'),
-                      child: ListingThumbnail(path: item.photoPath,
+                      child: ShopPhotoMiniature(title: item.title, path: item.photoPath,
                         loadPhoto: photoLoader ?? (_) async => '',
                         onOpen: () => _runListingFlow(() => widget.onOpenListing!(item)),
                       ),
                     ),
                   ))),
-                if (realToys.length > 1)
+                if (realToys.length > visibleToys)
                   Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: FilledButton.tonal(
                     key: ValueKey('room-shelf-listings-$shelf'),
                     onPressed: () => _openShelfListings(shelf, realToys),
-                    child: Text('+${realToys.length - 1}'),
+                    child: Text('+${realToys.length - visibleToys}'),
                   ))),
               ]),
             ),
@@ -1152,13 +1208,14 @@ class _ShopAdventureState extends State<ShopAdventure>
             ),
             ChoiceChip(
               key: const ValueKey('shop-mode-listings'),
-              label: const Text('Оголошення'), avatar: const Icon(Icons.photo_camera_outlined, size: 18),
+              label: const Text('Моя вітрина'), avatar: const Icon(Icons.photo_camera_outlined, size: 18),
+              selectedColor: const Color(0xffccecff),
               selected: _showListings,
               onSelected: !_ready || _busy || _choosingShelfSpot ? null : (_) => _switchRoom(true),
             ),
           ],
         ),
-        _ShopGuideBanner(
+        if (_listingRoom) _showcaseGuide() else _ShopGuideBanner(
           title: _listingRoom ? 'Справжні іграшки' : _workshop ? 'Майстерня іграшок'
             : _carryTrain ? 'Потяг на вітрину'
             : _packingOrder ? 'Набір ${_deliveryCount + 1} із ${_bundleOrders.length}'
@@ -1471,6 +1528,22 @@ class _ShopGuideBanner extends StatelessWidget {
   );
 }
 
+class _ShowcaseStep extends StatelessWidget {
+  const _ShowcaseStep(this.icon, this.text);
+  final IconData icon;
+  final String text;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+    decoration: BoxDecoration(color: Colors.white.withValues(alpha: .84),
+      borderRadius: BorderRadius.circular(11)),
+    child: Text.rich(TextSpan(style: const TextStyle(color: Color(0xff2b4168)), children: [
+      WidgetSpan(child: Icon(icon, size: 16, color: const Color(0xff305b89))),
+      TextSpan(text: '  $text'),
+    ])),
+  );
+}
+
 class _RoomPainter extends CustomPainter {
   const _RoomPainter({required this.workshop, required this.mint});
   final bool workshop, mint;
@@ -1484,8 +1557,12 @@ class _RoomPainter extends CustomPainter {
       begin: Alignment.topLeft, end: Alignment.bottomRight,
       colors: mint
         ? const [Color(0xffd8f1e7), Color(0xff8ab6a3)]
-        : const [Color(0xffffe9d7), Color(0xffedb3a5)],
+        : const [Color(0xffffeee4), Color(0xffc7b8ee)],
     ).createShader(wall));
+    const glow = Rect.fromLTWH(91, 0, 232, 262);
+    c.drawRect(wall, p..shader = const RadialGradient(
+      radius: .62, colors: [Color(0xfffdf1db), Color(0x00fff4da)],
+    ).createShader(glow));
     p.shader = null;
     final side = Path()..addPolygon(const [
       Offset(0, 0), Offset(20, 22), Offset(20, 274), Offset(0, 296),
@@ -1500,12 +1577,12 @@ class _RoomPainter extends CustomPainter {
     c.drawRect(const Rect.fromLTWH(0, 273, 360, 11), p..color = const Color(0xfff9e2c3));
     c.drawRect(const Rect.fromLTWH(0, 284, 360, 121), p..shader = const LinearGradient(
       begin: Alignment.topCenter, end: Alignment.bottomCenter,
-      colors: [Color(0xffc18163), Color(0xffefd0a3)],
+      colors: [Color(0xffb398bc), Color(0xfff4d9c7)],
     ).createShader(const Rect.fromLTWH(0, 284, 360, 121)));
     p.shader = null;
     for (var i = -2; i <= 7; i++) {
       c.drawLine(Offset(34 + i * 45.0, 284), Offset(i * 83.0, 405),
-        p..color = const Color(0x43855745)..strokeWidth = 2);
+        p..color = const Color(0x2e745b8c)..strokeWidth = 1.5);
     }
     for (final y in [304.0, 337.0, 383.0]) {
       c.drawLine(Offset(0, y), Offset(360, y), p..color = const Color(0x30734d46)..strokeWidth = 1.5);
@@ -1515,6 +1592,22 @@ class _RoomPainter extends CustomPainter {
     c.drawOval(rug, p..color = workshop ? const Color(0xff91b9ae) : const Color(0xffd78d8f));
     c.drawOval(rug.deflate(6), p..color = workshop ? const Color(0xffb1d6ca) : const Color(0xffe7aba5));
     c.drawOval(rug.deflate(13), p..color = workshop ? const Color(0xff8dbbb2) : const Color(0xffd99391));
+    if (!workshop) {
+      final art = RRect.fromRectAndRadius(const Rect.fromLTWH(190, 71, 57, 48), const Radius.circular(10));
+      c.drawShadow(Path()..addRRect(art), const Color(0x557a578a), 3, false);
+      c.drawRRect(art, p..color = const Color(0xfff8e5f8));
+      c.drawRRect(art.deflate(5), p..color = const Color(0xff6e589e));
+      c.drawCircle(const Offset(218, 95), 8, p..color = const Color(0xffffdf8c));
+      for (final spot in const [Offset(203, 89), Offset(230, 85), Offset(233, 104)]) {
+        c.drawCircle(spot, 1.5, p..color = const Color(0xfffff2cf));
+      }
+      final light = Path()..addPolygon(const [Offset(37, 123), Offset(108, 125),
+        Offset(194, 321), Offset(96, 321)], true);
+      c.drawPath(light, p..shader = const LinearGradient(begin: Alignment.topLeft,
+        end: Alignment.bottomRight, colors: [Color(0x66fff8de), Color(0x00fff8de)])
+        .createShader(const Rect.fromLTWH(37, 123, 157, 198)));
+      p.shader = null;
+    }
     final window = RRect.fromRectAndRadius(
       Rect.fromLTWH(workshop ? 224 : 34, 53, 87, 107),
       const Radius.circular(23),

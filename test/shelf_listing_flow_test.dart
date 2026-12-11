@@ -7,6 +7,7 @@ import 'package:toytown/listing.dart';
 import 'package:toytown/listing_photo_viewer.dart';
 import 'package:toytown/main.dart';
 import 'package:toytown/shop_adventure.dart';
+import 'package:toytown/shop_photo_miniature.dart';
 import 'package:toytown/shop_shelves.dart';
 
 Listing toy(String id, {String status = 'approved', int shelf = 0}) =>
@@ -105,7 +106,7 @@ void main() {
                 await Navigator.of(context).push<void>(
                   MaterialPageRoute(
                     builder: (_) =>
-                        AddListingScreen(shelf: shelf, shelfLabel: label),
+                        AddListingScreen(shelf: shelf, shelfLabel: label, childEntry: true),
                   ),
                 );
                 // Simulate the server returning the newly submitted pending draft.
@@ -129,12 +130,14 @@ void main() {
       await tap('shop-room-choice-1-Продам');
       await tap('shop-room-save');
       await tap('shop-mode-listings');
+      expect(find.text('Друге життя іграшки'), findsOneWidget);
       await tap('shop-adventure-shelf-1');
       expect(find.text('Полиця 2 · Продам'), findsOneWidget);
       expect(find.text('Сфотографувати іграшку'), findsOneWidget);
       expect(find.text('Ціна, грн'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
+      expect(find.byType(ShopPhotoMiniature), findsOneWidget);
       await tap('room-listing-ведмедик');
       expect(find.text('Опис ведмедик'), findsOneWidget);
       expect(find.text('На перевірці'), findsOneWidget);

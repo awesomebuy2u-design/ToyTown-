@@ -170,7 +170,8 @@ class WorldScreen extends StatelessWidget {
     openChats: () => openOnline(context, 5),
     addShelfToy: (shelf, {label}) async {
       await Navigator.of(context).push(MaterialPageRoute<bool>(builder: (_) =>
-        AddListingScreen(shelf: shelf, shelfLabel: label)));
+        hasBackend ? AuthGate(childListing: true, childShelf: shelf, childShelfLabel: label)
+          : AddListingScreen(shelf: shelf, shelfLabel: label, childEntry: true)));
     },
     publishShelfLabels: (family, labels) => Navigator.of(context).push<void>(
       MaterialPageRoute(builder: (_) => AuthGate(labelRequest: (family: family, labels: labels))),
@@ -205,10 +206,12 @@ class SetupScreen extends StatelessWidget {
 
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key, this.initialTab = 0, this.shops = false, this.browsing = false,
-    this.exchangeFirst = false, this.contactListing, this.labelRequest, this.partners = false, this.compareListing, this.decorPacksPet, this.linkedListingId, this.linkedContact = false, this.childListing = false,
+    this.exchangeFirst = false, this.contactListing, this.labelRequest, this.partners = false, this.compareListing, this.decorPacksPet, this.linkedListingId, this.linkedContact = false, this.childListing = false, this.childShelf, this.childShelfLabel,
     this.exchangePair, this.exchangeOwner});
   final int initialTab;
   final bool shops, browsing, exchangeFirst, partners, childListing;
+  final int? childShelf;
+  final String? childShelfLabel;
   final Widget? decorPacksPet;
   final Listing? contactListing, compareListing;
   final String? linkedListingId;
@@ -264,7 +267,7 @@ class AuthGate extends StatelessWidget {
       // Family sign-in gives access to drafting, not to approving or publishing.
       if (childListing) return AddListingScreen(
         key: ValueKey(('child-listing', session.user.id)),
-        childEntry: true,
+        childEntry: true, shelf: childShelf, shelfLabel: childShelfLabel,
       );
       if (linkedListingId case final id? when !linkedContact) {
         return PublicListingLinkScreen(
@@ -494,10 +497,12 @@ class _HomeShellState extends State<HomeShell> {
   late int? index = widget.initialTab == 0 ? null : widget.initialTab;
   bool more = false;
   bool signingOut = false;
+  ParentDeal? selectedDeal;
   int refreshListings = 0;
 
-  void open(int section) => setState(() { index = section; more = false; });
-  void backToHub() => setState(() { index = null; more = false; });
+  void open(int section) => setState(() { index = section; more = false; selectedDeal = null; });
+  void browseDeal(ParentDeal deal) => setState(() { index = 0; more = false; selectedDeal = deal; });
+  void backToHub() => setState(() { index = null; more = false; selectedDeal = null; });
 
   Future<void> addListing() async {
     final account = db;
@@ -576,12 +581,16 @@ class _HomeShellState extends State<HomeShell> {
           foregroundColor: TownSection.family.ink,
           surfaceTintColor: Colors.transparent,
           leading: active != null || more ? BackButton(onPressed: backToHub) : null,
-          title: Text(active != null ? sections[active] : more ? 'Інші розділи' : 'Кабінет батьків'),
+          title: Text(active == 0 && selectedDeal != null
+            ? (selectedDeal == ParentDeal.sale ? 'Купівля' : selectedDeal!.label)
+            : active != null ? sections[active] : more ? 'Інші розділи' : 'Кабінет батьків'),
           actions: [IconButton(tooltip: 'Заблокувати кабінет', icon: const Icon(Icons.lock_outline),
             onPressed: GuardianScope.of(context)?.close)],
         ),
         body: active != null
-          ? KeyedSubtree(key: ValueKey((active, refreshListings)), child: pages[active])
+          ? KeyedSubtree(key: ValueKey((active, refreshListings, selectedDeal)),
+              child: active == 0 && selectedDeal != null
+                ? CatalogScreen(initialDealType: selectedDeal!.code) : pages[active])
           : more
             ? ListView(padding: const EdgeInsets.symmetric(horizontal: 16), children: [
                 for (final (i, icon) in const [(4, Icons.family_restroom_outlined), (0, Icons.storefront_outlined), (3, Icons.map_outlined)])
@@ -591,7 +600,7 @@ class _HomeShellState extends State<HomeShell> {
                 ListTile(leading: const Icon(Icons.logout), title: const Text('Вийти з акаунта'),
                   onTap: signingOut ? null : signOut),
               ])
-            : ParentHub(addListing: addListing, open: open, more: () => setState(() => more = true)),
+            : ParentHub(addListing: addListing, open: open, browseDeal: browseDeal, more: () => setState(() => more = true)),
       ),
     );
   }
@@ -619,9 +628,11 @@ class CatalogScreen extends StatefulWidget {
     this.city,
     this.loadListings,
     this.exchangeFirst = false,
+    this.initialDealType,
     this.requestGuardianContact,
   });
   final bool readOnly, exchangeFirst;
+  final String? initialDealType;
   final ValueChanged<Listing>? requestGuardianContact;
   final String? city;
   final Future<List<Listing>> Function()? loadListings;
@@ -650,8 +661,12 @@ class _CatalogScreenState extends State<CatalogScreen>
   late Future<List<Listing>> future;
   final search = TextEditingController();
   String category = 'Усі категорії';
-  late _CatalogDeal deal =
-      widget.exchangeFirst ? _CatalogDeal.swap : _CatalogDeal.all;
+  late _CatalogDeal deal = switch (widget.initialDealType) {
+    'exchange' => _CatalogDeal.swap,
+    'gift' => _CatalogDeal.gift,
+    'sale' => _CatalogDeal.sale,
+    _ => widget.exchangeFirst ? _CatalogDeal.swap : _CatalogDeal.all,
+  };
   bool sortByPrice = false;
 
   String searchable(String value) => value

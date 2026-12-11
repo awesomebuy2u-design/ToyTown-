@@ -3,56 +3,91 @@ import 'package:flutter/material.dart';
 import 'listing.dart';
 
 class ParentHub extends StatelessWidget {
-  const ParentHub({
-    super.key,
-    required this.addListing,
-    required this.open,
-    required this.more,
-  });
+  const ParentHub({super.key, required this.addListing, required this.open,
+    required this.more, this.browseDeal});
 
-  final VoidCallback addListing;
+  final VoidCallback addListing, more;
   final ValueChanged<int> open;
-  final VoidCallback more;
+  final ValueChanged<ParentDeal>? browseDeal;
 
   @override
-  Widget build(BuildContext context) => ListView(
-        key: const ValueKey('parent-hub'),
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        children: [
-          FilledButton.icon(
-            key: const ValueKey('parent-add-listing'),
-            onPressed: addListing,
-            icon: const Icon(Icons.add),
-            label: const Text('Додати оголошення'),
-          ),
-          const SizedBox(height: 6),
-          const Text('Продаж, обмін або дарування'),
-          const SizedBox(height: 18),
-          for (final section in const [
-            (1, 'Мої оголошення', Icons.inventory_2_outlined),
-            (2, 'На перевірці', Icons.fact_check_outlined),
-            (5, 'Повідомлення', Icons.chat_bubble_outline),
-            (6, 'Угоди й обміни', Icons.handshake_outlined),
-          ])
-            ListTile(
-              key: ValueKey('parent-section-${section.$1}'),
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(section.$3),
-              title: Text(section.$2),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => open(section.$1),
-            ),
-          const Divider(),
-          ListTile(
-            key: const ValueKey('parent-more'),
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.more_horiz),
-            title: const Text('Інші розділи'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: more,
-          ),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final browse = browseDeal;
+    return ListView(
+      key: const ValueKey('parent-hub'),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      children: [
+        Text('Потрібна ваша згода', style: theme.textTheme.titleMedium),
+        const SizedBox(height: 6),
+        const Text('Дитина готує оголошення. Ви підтверджуєте публікацію та угоди.'),
+        const SizedBox(height: 10),
+        _approvalCard(2, 'Підтвердити публікацію', 'Оголошення на перевірці',
+          Icons.fact_check_outlined, const Color(0xffffedd1), const Color(0xff472d10)),
+        const SizedBox(height: 8),
+        _approvalCard(6, 'Угоди й обміни', 'Пропозиції та підтвердження передачі',
+          Icons.handshake_outlined, const Color(0xffe5e0fa), const Color(0xff382060)),
+        if (browse != null) ...[
+          const SizedBox(height: 20),
+          Text('Знайти іграшку', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 8),
+          LayoutBuilder(builder: (context, constraints) {
+            final compact = constraints.maxWidth / MediaQuery.textScalerOf(context).scale(1) < 265;
+            const options = [
+              (ParentDeal.exchange, 'Обмін', Icons.swap_horiz_rounded,
+                Color(0xffe2dafc), Color(0xff382060)),
+              (ParentDeal.gift, 'Дарування', Icons.redeem_rounded,
+                Color(0xffc8f0dd), Color(0xff113f34)),
+              (ParentDeal.sale, 'Купівля', Icons.shopping_bag_outlined,
+                Color(0xffccecff), Color(0xff113b5f)),
+            ];
+            return Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final (deal, label, icon, surface, ink) in options)
+                SizedBox(width: compact ? constraints.maxWidth : (constraints.maxWidth - 12) / 3,
+                  child: Material(color: surface, borderRadius: BorderRadius.circular(16),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(key: ValueKey('parent-browse-${deal.code}'),
+                      onTap: () => browse(deal),
+                      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 11),
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          ExcludeSemantics(child: Icon(icon, color: ink)),
+                          const SizedBox(height: 3),
+                          Text(label, textAlign: TextAlign.center,
+                            style: theme.textTheme.labelLarge?.copyWith(color: ink, fontWeight: FontWeight.w800)),
+                        ])),
+                    ),
+                  ),
+                ),
+            ]);
+          }),
         ],
-      );
+        const SizedBox(height: 12),
+        Align(alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(key: const ValueKey('parent-add-listing'),
+            onPressed: addListing, icon: const Icon(Icons.add), label: const Text('Додати оголошення'))),
+        ExpansionTile(key: const ValueKey('parent-manage'), tilePadding: EdgeInsets.zero,
+          leading: const Icon(Icons.folder_open_outlined), title: const Text('Оголошення й повідомлення'),
+          children: [
+            for (final (index, label, icon) in const [
+              (1, 'Мої оголошення', Icons.inventory_2_outlined),
+              (5, 'Повідомлення', Icons.chat_bubble_outline),
+            ])
+              ListTile(key: ValueKey('parent-section-$index'), leading: Icon(icon),
+                title: Text(label), trailing: const Icon(Icons.chevron_right), onTap: () => open(index)),
+          ]),
+        ListTile(key: const ValueKey('parent-more'), contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.more_horiz), title: const Text('Інші розділи'),
+          trailing: const Icon(Icons.chevron_right), onTap: more),
+      ],
+    );
+  }
+
+  Widget _approvalCard(int index, String title, String subtitle, IconData icon, Color surface, Color ink) =>
+    Material(color: surface, borderRadius: BorderRadius.circular(16), clipBehavior: Clip.antiAlias,
+      child: ListTile(key: ValueKey('parent-section-$index'), leading: Icon(icon),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+        subtitle: Text(subtitle), trailing: const Icon(Icons.chevron_right),
+        textColor: ink, iconColor: ink, onTap: () => open(index)));
 }
 
 enum ParentDeal {
