@@ -1084,9 +1084,9 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
             Text('Пригоди', key: const ValueKey('world-games-heading'),
               style: Theme.of(context).textTheme.headlineMedium),
             const SizedBox(height: 10),
+            ShopAdventureEntrance(hero: questPet(quests.medalEquipped), onPlay: openShopAdventure),
             ShopExhibitionEntry(key: ValueKey(('game-exhibition', accountId)),
               scope: accountId ?? 'guest', onOpen: () => _openShopRoom(exhibition: true)),
-            ShopAdventureEntrance(hero: questPet(quests.medalEquipped), onPlay: openShopAdventure),
             if (widget.openChildListing != null) ...[
               const SizedBox(height: 8),
               TownHomeLink(key: const ValueKey('play-add-toy'), title: 'Додати іграшку',
