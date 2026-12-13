@@ -149,7 +149,7 @@ void main() {
       expect(find.byKey(const ValueKey('shelf-listing-gift')), findsNothing);
       await tap('shelf-listing-sale');
       expect(find.text('Полиця 2 · Продам'), findsOneWidget);
-      expect(find.text('Сфотографувати іграшку'), findsOneWidget);
+      expect(find.byKey(const ValueKey('toy-photo-camera')), findsOneWidget);
       expect(find.text('Ціна, грн'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();

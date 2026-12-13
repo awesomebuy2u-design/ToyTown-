@@ -49,6 +49,29 @@ void main() {
     await tapKey('play-add-toy');
     expect(find.byType(AddListingScreen), findsOneWidget);
     expect(find.byKey(const ValueKey('toy-photo-gallery')), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    final shop = find.byKey(const ValueKey('game-shop-style'));
+    if (shop.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(shop, 90,
+          scrollable: find.byType(Scrollable).first);
+    }
+    await tapKey('game-shop-style');
+    expect(find.byKey(const ValueKey('shop-manage-listings')).hitTestable(),
+        findsOneWidget);
+    await tapKey('shop-quick-add');
+    expect(find.byType(AddListingScreen), findsOneWidget);
+    final form = tester.widget<AddListingScreen>(find.byType(AddListingScreen));
+    expect(form.shelf, isNull);
+    expect(form.childEntry, isTrue);
+    expect(find.text('Категорія'), findsNothing);
+    for (final kind in ['sale', 'exchange', 'gift']) {
+      expect(
+          tester
+              .widget<ChoiceChip>(find.byKey(ValueKey('toy-deal-$kind')))
+              .selected,
+          isFalse);
+    }
   });
 
   testWidgets('the photo and selected shelf kind reach only a pending draft',
@@ -194,6 +217,7 @@ void main() {
     expect(draft?['city'], 'Полтава');
     expect(draft?['deal_type'], 'exchange');
     expect(draft?['preferred_shelf'], 1);
+    expect(draft?['category'], 'Інше');
     expect(draft?['price'], isNull);
     expect(draft?['family_id'], family);
     expect(draft?['photo_path'], photoKey);
