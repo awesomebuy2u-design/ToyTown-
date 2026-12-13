@@ -12,6 +12,7 @@ import 'parent_inbox.dart';
 import 'shop_shelves.dart';
 import 'shelf_listing_menu.dart';
 import 'shop_adventure.dart';
+import 'shop_exhibition.dart';
 import 'listing.dart';
 import 'app_version.dart';
 import 'playroom.dart';
@@ -811,7 +812,9 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     headwear: look.$2, neckwear: look.$3, medal: medal,
   );
 
-  void openShopAdventure() {
+  void openShopAdventure() { _openShopRoom(); }
+
+  Future<void> _openShopRoom({bool exhibition = false}) async {
     final hero = questPet(quests.medalEquipped, grounded: false);
     final name = petName;
     final scope = accountId ?? 'guest';
@@ -819,7 +822,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     final account = client?.auth.currentUser?.id;
     final repository = client == null || account == null
         ? null : SupabaseShopShelvesRepository(client);
-    Navigator.of(context).push<void>(MaterialPageRoute(
+    await Navigator.of(context).push<void>(MaterialPageRoute(
       builder: (_) => StreamBuilder<AuthState>(
         stream: client?.auth.onAuthStateChange,
         builder: (_, __) {
@@ -827,6 +830,9 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
             return Scaffold(appBar: AppBar(), body: const Center(
               child: Text('Поверніться до містечка, щоб відкрити свою крамничку.'),
             ));
+          }
+          if (exhibition) {
+            return shopExhibitionRoom(hero: hero, name: name, scope: scope);
           }
           return ShopAdventure(hero: hero, name: name, scope: scope,
             loadInventory: repository == null ? null : () async {
@@ -1078,6 +1084,8 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
             Text('Пригоди', key: const ValueKey('world-games-heading'),
               style: Theme.of(context).textTheme.headlineMedium),
             const SizedBox(height: 10),
+            ShopExhibitionEntry(key: ValueKey(('game-exhibition', accountId)),
+              scope: accountId ?? 'guest', onOpen: () => _openShopRoom(exhibition: true)),
             ShopAdventureEntrance(hero: questPet(quests.medalEquipped), onPlay: openShopAdventure),
             if (widget.openChildListing != null) ...[
               const SizedBox(height: 8),
@@ -1126,6 +1134,8 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
               ),
             ),
             const SizedBox(height:12),
+            ShopExhibitionEntry(key: ValueKey(('shop-exhibition', accountId)),
+              scope: accountId ?? 'guest', onOpen: () => _openShopRoom(exhibition: true)),
             shopThemes(),
             const SizedBox(height: 12),
             const Text('Твоя крамничка — місце нових знайомств та іграшок. Додай їй власний настрій!',style:TextStyle(color:Color(0xFF587E73))),
