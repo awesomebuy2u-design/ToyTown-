@@ -242,7 +242,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.byKey(const ValueKey('world-open-games')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('game-shop-style')));
+    final style = find.byKey(const ValueKey('game-shop-style'));
+    if (style.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(style, 90, scrollable: find.byType(Scrollable).first);
+    }
+    await tester.ensureVisible(style);
+    await tester.pumpAndSettle();
+    await tester.tap(style);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('shop-open-adventure')));
     await tester.pumpAndSettle();

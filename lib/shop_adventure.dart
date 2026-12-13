@@ -11,6 +11,7 @@ import 'dimensional_toy.dart';
 import 'shop_room_layout.dart';
 import 'shop_pet_performance.dart';
 import 'shop_photo_miniature.dart';
+import 'shop_exhibition.dart';
 import 'shop_journal.dart';
 import 'shop_trophy.dart';
 import 'town_section_colors.dart';
@@ -40,6 +41,11 @@ enum _TrainPaint {
   final String label;
   final Color color;
 }
+
+/// The exhibition uses the same room artwork as the shop adventure.
+Widget shopExhibitionRoom({required Widget hero, required String name, required String scope}) =>
+  ShopExhibition(hero: hero, petName: name, scope: scope,
+    backdrop: const CustomPaint(painter: _RoomPainter(workshop: false, mint: true)));
 
 /// The foreground of the town home screen previews the actual playable room.
 class ShopAdventureEntrance extends StatelessWidget {
