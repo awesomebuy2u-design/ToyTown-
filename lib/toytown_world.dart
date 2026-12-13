@@ -1122,6 +1122,20 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
           ] : [
             Text('Моя крамничка', key: const ValueKey('world-shop-heading'), style: Theme.of(context).textTheme.headlineMedium),
             const SizedBox(height:12),
+            if (widget.openChildListing != null)
+              FilledButton.icon(
+                key: const ValueKey('shop-quick-add'),
+                onPressed: () => openShopFlow(widget.openChildListing!),
+                icon: const Icon(Icons.add_a_photo_outlined),
+                label: const Text('Додати оголошення'),
+              ),
+            if (widget.openMyListings != null)
+              OutlinedButton.icon(
+                key: const ValueKey('shop-manage-listings'),
+                onPressed: widget.openMyListings,
+                icon: const Icon(Icons.inventory_2_outlined),
+                label: const Text('Мої оголошення'),
+              ),
             Card(
               color: const Color(0xffffedda),
               child: ListTile(

@@ -1568,10 +1568,11 @@ class _AddListingScreenState extends State<AddListingScreen> {
   bool get editing => !busy && !pickingPhoto && submission == null;
   final price = TextEditingController(), brand = TextEditingController(), model = TextEditingController();
   final speech = stt.SpeechToText();
-  bool loadingCity = true;
+  bool loadingCity = true, editCity = false;
   @override
   void initState() {
     super.initState();
+    if (widget.childEntry) { category = 'Інше'; deal = ''; }
     final idea = widget.initialIdea;
     if (idea != null) {
       title.text = idea.title;
@@ -1672,6 +1673,9 @@ class _AddListingScreenState extends State<AddListingScreen> {
     if (widget.shelf != null && photo == null) {
       throw const FormatException('Зробіть фото іграшки або додайте його з галереї.');
     }
+    if (deal.isEmpty) {
+      throw const FormatException('Вибери: продати, обміняти чи подарувати.');
+    }
     final amount = parseToySalePrice(price.text);
     if (deal == 'sale' && amount == null) {
       throw const FormatException('Укажіть ціну в цілих гривнях.');
@@ -1752,12 +1756,9 @@ class _AddListingScreenState extends State<AddListingScreen> {
     children: [
       const Text('На фото має бути тільки іграшка. Без облич, адрес і номерів телефону.'),
       const SizedBox(height: 8),
-      FilledButton.icon(key: const ValueKey('toy-photo-camera'),
-        onPressed: editing ? () => pickPhoto(ImageSource.camera) : null,
-        icon: const Icon(Icons.camera_alt_outlined), label: const Text('Сфотографувати іграшку')),
-      OutlinedButton.icon(key: const ValueKey('toy-photo-gallery'),
-        onPressed: editing ? () => pickPhoto(ImageSource.gallery) : null,
-        icon: const Icon(Icons.photo_outlined), label: const Text('Обрати з галереї')),
+      if (widget.childEntry)
+        Wrap(spacing: 8, runSpacing: 4, children: [cameraButton(), galleryButton()])
+      else ...[cameraButton(), galleryButton()],
       if (pickingPhoto) const LinearProgressIndicator(),
       if (photo case final pixels?) ...[
         const SizedBox(height: 6),
@@ -1769,6 +1770,30 @@ class _AddListingScreenState extends State<AddListingScreen> {
       ],
     ],
   );
+
+  Widget cameraButton() => FilledButton.tonalIcon(key: const ValueKey('toy-photo-camera'),
+    onPressed: editing ? () => pickPhoto(ImageSource.camera) : null,
+    icon: const Icon(Icons.camera_alt_outlined),
+    label: Text(widget.childEntry ? 'Камера' : 'Сфотографувати іграшку'));
+
+  Widget galleryButton() => OutlinedButton.icon(key: const ValueKey('toy-photo-gallery'),
+    onPressed: editing ? () => pickPhoto(ImageSource.gallery) : null,
+    icon: const Icon(Icons.photo_outlined),
+    label: Text(widget.childEntry ? 'Галерея' : 'Обрати з галереї'));
+
+  Widget shortCity() {
+    if (loadingCity) return const Text('Завантажуємо місто родини…');
+    if (editCity || city.text.trim().isEmpty) return cityField();
+    return Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
+      const Icon(Icons.location_on_outlined, size: 18),
+      Text(city.text, key: const ValueKey('toy-family-city')),
+      TextButton(
+        key: const ValueKey('toy-change-city'),
+        onPressed: editing ? () => setState(() => editCity = true) : null,
+        child: const Text('Змінити'),
+      ),
+    ]);
+  }
 
   Widget dealControl() => Wrap(spacing: 8, runSpacing: 4, children: [
     for (final (value, label) in const [('sale', 'Продам'), ('exchange', 'Обміняю'), ('gift', 'Подарую')])
@@ -1826,14 +1851,19 @@ class _AddListingScreenState extends State<AddListingScreen> {
         descriptionField(),
       ],
       const SizedBox(height: 12),
-      cityField(),
-      const SizedBox(height: 12),
-      categoryField(),
-      if (widget.childEntry)
+      if (widget.childEntry) ...[
+        shortCity(),
         ExpansionTile(key: const ValueKey('toy-details-section'),
-          title: const Text('Опис і стан'),
-          children: [descriptionField(), const SizedBox(height: 12), conditionField()])
-      else ...[
+          title: const Text('Додати деталі'),
+          childrenPadding: const EdgeInsets.only(bottom: 8),
+          children: [
+            descriptionField(), const SizedBox(height: 8), categoryField(),
+            const SizedBox(height: 8), conditionField(),
+          ]),
+      ] else ...[
+        cityField(),
+        const SizedBox(height: 12),
+        categoryField(),
         const SizedBox(height: 12),
         conditionField(),
         ExpansionTile(

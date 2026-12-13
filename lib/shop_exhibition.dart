@@ -167,29 +167,17 @@ class _ShopExhibitionState extends State<ShopExhibition> {
   }
 
   String get step => !data.commission
-      ? 'Знайди гру для гостя'
-      : data.style == null
-          ? 'Обери, як облаштувати кімнату'
-          : data.design == null
-              ? 'Підготуй експозицію'
-              : !data.open
-                  ? 'Увімкни світло й відкрий виставку'
-                  : data.style!.names[data.design!];
+      ? 'Обери гру для гостя'
+      : !data.open
+          ? 'Обери вигляд виставки'
+          : data.style!.names[data.design!];
 
-  void _inspect(int index) {
-    setState(() {
-      staged = index;
-      feedback = null;
-      cue++;
-      mood = ShopPetMood.curious;
-    });
-  }
-
-  void _recommend(int index) {
+  void _chooseBox(int index) {
     if (index == 2) {
       _save(const _ExhibitSave(commission: true), ShopPetMood.proud);
     } else {
       setState(() {
+        staged = index;
         feedback = _boxes[index].feedback;
         cue++;
         mood = ShopPetMood.thoughtful;
@@ -369,7 +357,6 @@ class _ShopExhibitionState extends State<ShopExhibition> {
 
   @override
   Widget build(BuildContext context) {
-    final style = data.style;
     return Scaffold(
       appBar: AppBar(
           title: const Text('Перша виставка'),
@@ -398,10 +385,8 @@ class _ShopExhibitionState extends State<ShopExhibition> {
                             data.open
                                 ? 'Виставку відкрито!'
                                 : !data.commission
-                                    ? '1 із 3 · Запит гостя'
-                                    : style == null
-                                        ? '2 із 3 · Твій стиль'
-                                        : '3 із 3 · Відкриття',
+                                    ? 'Крок 1 із 2'
+                                    : 'Крок 2 із 2',
                             style: const TextStyle(
                                 color: Color(0xff612e8f),
                                 fontWeight: FontWeight.w800)),
@@ -412,84 +397,49 @@ class _ShopExhibitionState extends State<ShopExhibition> {
                                 .headlineSmall
                                 ?.copyWith(fontWeight: FontWeight.w800)),
                         const SizedBox(height: 10),
-                        _room(),
-                        const SizedBox(height: 10),
+                        if (data.open) _room(),
                         if (!data.commission) ...[
                           const Text(
-                              '«Шукаю повний комплект для двох. На правила маємо до п’яти хвилин».'),
-                          Text(
-                              'Обери коробку, і ${widget.petName} покаже, що в ній.'),
-                          const SizedBox(height: 8),
-                          Wrap(spacing: 8, runSpacing: 6, children: [
-                            for (var i = 0; i < _boxes.length; i++)
-                              ChoiceChip(
-                                  key: ValueKey('exhibit-inspect-$i'),
-                                  label: Text(_boxes[i].name),
-                                  selected: i == staged,
-                                  onSelected:
-                                      writing ? null : (_) => _inspect(i)),
-                          ]),
-                          if (staged case final i?) ...[
-                            const SizedBox(height: 8),
-                            Text(_boxes[i].details,
-                                key: const ValueKey('exhibit-box-details')),
-                            FilledButton(
-                                key: const ValueKey('exhibit-recommend'),
-                                onPressed: writing ? null : () => _recommend(i),
-                                child: const Text('Запропонувати гостю')),
-                          ],
-                        ] else if (style == null) ...[
-                          Text(_boxes[2].feedback),
-                          const SizedBox(height: 8),
+                              'Гостю потрібна гра для двох: повний комплект і до 5 хв на правила.'),
+                          const SizedBox(height: 6),
+                          for (var i = 0; i < _boxes.length; i++)
+                            Card(
+                              child: ListTile(
+                                key: ValueKey('exhibit-box-$i'),
+                                leading: Icon(_boxes[i].icon,
+                                    color: const Color(0xff603899)),
+                                title: Text(_boxes[i].name),
+                                subtitle: Text(_boxes[i].details),
+                                onTap: writing ? null : () => _chooseBox(i),
+                              ),
+                            ),
+                        ] else if (!data.open) ...[
+                          const Text(
+                              'Гість задоволений! Обери стиль, і виставка відкриється.'),
+                          const SizedBox(height: 6),
                           for (final option in _ExhibitStyle.values)
                             Padding(
-                                padding: const EdgeInsets.only(bottom: 8),
-                                child: FilledButton.tonalIcon(
-                                  key:
-                                      ValueKey('exhibit-branch-${option.name}'),
-                                  onPressed: writing
-                                      ? null
-                                      : () => _save(
-                                          _ExhibitSave(
-                                              commission: true, style: option),
-                                          ShopPetMood.excited),
-                                  icon: Icon(option.icon),
-                                  label: Text(option.title),
-                                  style: FilledButton.styleFrom(
-                                      backgroundColor: option.paper,
-                                      foregroundColor: const Color(0xff2d213d)),
-                                )),
-                        ] else if (!data.open) ...[
-                          Text(style == _ExhibitStyle.studio
-                              ? 'Обери ракурс для ігрової іграшки. Камера телефону не потрібна.'
-                              : 'Обери тему. Помічник розкладе експонати на полиці.'),
-                          for (var i = 0; i < style.options.length; i++)
-                            ChoiceChip(
-                                key: ValueKey('exhibit-design-$i'),
-                                label: Text(style.options[i]),
-                                selected: data.design == i,
-                                onSelected: writing
+                              padding: const EdgeInsets.only(bottom: 6),
+                              child: FilledButton.tonalIcon(
+                                key: ValueKey('exhibit-branch-${option.name}'),
+                                onPressed: writing
                                     ? null
-                                    : (_) => _save(
+                                    : () => _save(
                                         _ExhibitSave(
                                             commission: true,
-                                            style: style,
-                                            design: i),
-                                        ShopPetMood.proud)),
-                          FilledButton.icon(
-                            key: const ValueKey('exhibit-open'),
-                            onPressed: writing || data.design == null
-                                ? null
-                                : () => _save(
-                                    _ExhibitSave(
-                                        commission: true,
-                                        style: style,
-                                        design: data.design,
-                                        open: true),
-                                    ShopPetMood.excited),
-                            icon: const Icon(Icons.celebration_outlined),
-                            label: const Text('Відкрити виставку'),
-                          ),
+                                            style: option,
+                                            design: data.style == option
+                                                ? data.design ?? 0
+                                                : 0,
+                                            open: true),
+                                        ShopPetMood.excited),
+                                icon: Icon(option.icon),
+                                label: Text(option.title),
+                                style: FilledButton.styleFrom(
+                                    backgroundColor: option.paper,
+                                    foregroundColor: const Color(0xff2d213d)),
+                              ),
+                            ),
                         ] else ...[
                           const Text(
                               'Твоя виставка збережена. Можеш зайти й подивитися її знову.'),
@@ -507,6 +457,8 @@ class _ShopExhibitionState extends State<ShopExhibition> {
                               child: Padding(
                                   padding: const EdgeInsets.only(top: 8),
                                   child: Text(hint))),
+                        const SizedBox(height: 10),
+                        if (!data.open) _room(),
                         if (writing) const LinearProgressIndicator(),
                         const SizedBox(height: 8),
                         const Text(
@@ -567,11 +519,7 @@ class _ShopExhibitionEntryState extends State<ShopExhibitionEntry> {
               ? data.style!.names[data.design!]
               : !data.commission
                   ? 'Розгадай запит гостя й облаштуй кімнату'
-                  : data.style == null
-                      ? 'Далі: обери стиль крамнички'
-                      : data.design == null
-                          ? 'Далі: підготуй експозицію'
-                          : 'Далі: відкрий виставку';
+                  : 'Далі: обери вигляд виставки';
           return Card(
             color: const Color(0xffefe4ff),
             child: ListTile(
