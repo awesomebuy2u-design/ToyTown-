@@ -158,13 +158,14 @@ class ShopAdventure extends StatefulWidget {
     super.key,
     required this.hero,
     required this.name,
-    this.scope = 'guest',
+    this.scope = 'guest', this.savedListingId,
     this.loadInventory, this.signPhoto, this.onAddListing, this.onOpenListing, this.onPublishLabels,
   });
 
   final Widget hero;
   final String name;
   final String scope;
+  final String? savedListingId;
   final Future<(List<Listing>, ShopShelfLayout)> Function()? loadInventory;
   final Future<String> Function(String)? signPhoto;
   final Future<void> Function(int shelf, String label, ShelfListingDeal deal)? onAddListing;
@@ -418,7 +419,7 @@ class _ShopAdventureState extends State<ShopAdventure>
     });
   }
   bool _listingFlow = false;
-  bool _showListings = false;
+  late bool _showListings = widget.savedListingId != null;
   bool get _canSwitch => widget.onAddListing != null || widget.onPublishLabels != null;
   bool get _listingRoom => !_workshop && _showListings;
   int get _hallShelfCount {
@@ -526,11 +527,14 @@ class _ShopAdventureState extends State<ShopAdventure>
 
   List<Listing> _realToys(int shelf) {
     final (toys, layout) = _inventory;
-    return [
+    final items = [
       for (var i = 0; i < toys.length; i++)
         if ((layout.placements[toys[i].id] ?? toys[i].preferredShelf ??
           i % _hallShelfCount).clamp(0, _hallShelfCount - 1) == shelf) toys[i],
     ];
+    final saved = items.indexWhere((item) => item.id == widget.savedListingId);
+    if (saved > 0) items.insert(0, items.removeAt(saved));
+    return items;
   }
 
   Future<void> _openShelfListings(int shelf, List<Listing> listings) =>
@@ -1187,7 +1191,7 @@ class _ShopAdventureState extends State<ShopAdventure>
       backgroundColor: (_listingRoom ? TownSection.fair : TownSection.shop).surface,
       foregroundColor: (_listingRoom ? TownSection.fair : TownSection.shop).ink,
       surfaceTintColor: Colors.transparent,
-      title: Text(_workshop ? 'Майстерня' : 'Відкрий свою крамничку',
+      title: Text(_listingRoom ? 'Моя вітрина' : _workshop ? 'Майстерня' : 'Відкрий свою крамничку',
         maxLines: 1, overflow: TextOverflow.ellipsis),
       actions: [
         if (!_listingRoom)
@@ -1224,6 +1228,16 @@ class _ShopAdventureState extends State<ShopAdventure>
             ),
           ],
         ),
+        if (_listingRoom && widget.savedListingId != null)
+          for (final item in _inventory.$1.where((item) => item.id == widget.savedListingId))
+            Card(child: ListTile(
+              key: const ValueKey('saved-toy-showcase-card'),
+              leading: const Icon(Icons.toys_outlined),
+              title: Text(item.title),
+              subtitle: Text(item.status == 'pending' ? 'Очікує підтвердження дорослого' : 'Опубліковано'),
+              onTap: widget.onOpenListing == null ? null
+                : () => _runListingFlow(() => widget.onOpenListing!(item)),
+            )),
         _ShopGuideBanner(
           title: _listingRoom ? 'Друге життя іграшки' : _workshop ? 'Майстерня іграшок'
             : _carryTrain ? 'Потяг на вітрину'

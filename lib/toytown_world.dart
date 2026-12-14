@@ -14,6 +14,7 @@ import 'shelf_listing_menu.dart';
 import 'shop_adventure.dart';
 import 'shop_exhibition.dart';
 import 'listing.dart';
+import 'listing_draft_submission.dart';
 import 'app_version.dart';
 import 'playroom.dart';
 import 'town_quests.dart';
@@ -32,7 +33,8 @@ class ToyTownWorld extends StatefulWidget {
   final VoidCallback? openShops, openExchanges, openPartnerStores;
   final ValueChanged<Widget>? openDecorPacks;
   final VoidCallback? openMyListings, openChats, openWorkshop, openAgreements;
-  final Future<void> Function()? openToyIdea, openChildListing, openReview, openParentForShelf;
+  final Future<void> Function()? openToyIdea, openReview, openParentForShelf;
+  final Future<SavedChildDraft?> Function()? openChildListing;
   final Future<void> Function(Listing)? openOwnListing;
   final Future<void> Function(int, {String? label, ShelfListingDeal? deal})? addShelfToy;
   final Future<void> Function(String family, List<String> labels)? publishShelfLabels;
@@ -805,6 +807,28 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     if (mounted) setState(() => shelfRefresh++);
   }
 
+  Future<void> openChildDraft() async {
+    final result = await widget.openChildListing?.call();
+    if (!mounted || result == null ||
+        widget.client?.auth.currentUser?.id != result.owner) return;
+    setState(() => shelfRefresh++);
+    final open = await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
+      title: const Text('Іграшку збережено'),
+      content: const Text('Вона вже на твоїй вітрині. На ярмарку її побачать лише після підтвердження дорослим.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialog, false),
+          child: const Text('Закрити')),
+        FilledButton(key: const ValueKey('open-saved-toy-showcase'),
+          onPressed: () => Navigator.pop(dialog, true),
+          child: const Text('Переглянути на моїй вітрині')),
+      ],
+    ));
+    if (open == true && mounted &&
+        widget.client?.auth.currentUser?.id == result.owner) {
+      await _openShopRoom(showcase: result);
+    }
+  }
+
   PetPortrait questPet(bool medal, {Key? key, bool grounded = true}) => PetPortrait(
     grounded: grounded,
     key: key, kind: petKind, outfit: look.$1.name,
@@ -814,12 +838,13 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
 
   void openShopAdventure() { _openShopRoom(); }
 
-  Future<void> _openShopRoom({bool exhibition = false}) async {
+  Future<void> _openShopRoom({bool exhibition = false, SavedChildDraft? showcase}) async {
     final hero = questPet(quests.medalEquipped, grounded: false);
     final name = petName;
-    final scope = accountId ?? 'guest';
     final client = widget.client;
     final account = client?.auth.currentUser?.id;
+    if (showcase != null && showcase.owner != account) return;
+    final scope = account ?? 'guest';
     final repository = client == null || account == null
         ? null : SupabaseShopShelvesRepository(client);
     await Navigator.of(context).push<void>(MaterialPageRoute(
@@ -835,14 +860,16 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
             return shopExhibitionRoom(hero: hero, name: name, scope: scope);
           }
           return ShopAdventure(hero: hero, name: name, scope: scope,
+            savedListingId: showcase?.listing,
             loadInventory: repository == null ? null : () async {
-              final family = familyId;
+              final family = showcase?.family ?? familyId;
               if (family == null || repository.accountId != account) {
                 return (const <Listing>[], const ShopShelfLayout());
               }
               final toys = await repository.toys(family);
               final layout = toys.any((toy) => toy.status == 'approved')
                   ? await repository.load(family) : const ShopShelfLayout();
+              if (repository.accountId != account) return (const <Listing>[], const ShopShelfLayout());
               return (toys, layout);
             },
             signPhoto: repository?.photo,
@@ -990,7 +1017,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
                 search: widget.openListings,
                 family: () => showTab(4),
                 addToy: widget.openChildListing == null ? null
-                    : () => openShopFlow(widget.openChildListing!),
+                    : openChildDraft,
               ),
             ],
             if ((tab == 1 || tab == 4) && legacyProgress != null) ...[
@@ -1092,7 +1119,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
               TownHomeLink(key: const ValueKey('play-add-toy'), title: 'Додати іграшку',
                 subtitle: 'Фото й оголошення', icon: Icons.add_a_photo_outlined,
                 tint: const Color(0xffcde8dc),
-                onTap: () => openShopFlow(widget.openChildListing!)),
+                onTap: openChildDraft),
             ],
             const SizedBox(height: 12),
             TownPlayBoard(room: openPlayroom, pet: () => showTab(1),
@@ -1125,7 +1152,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
             if (widget.openChildListing != null)
               FilledButton.icon(
                 key: const ValueKey('shop-quick-add'),
-                onPressed: () => openShopFlow(widget.openChildListing!),
+                onPressed: openChildDraft,
                 icon: const Icon(Icons.add_a_photo_outlined),
                 label: const Text('Додати оголошення'),
               ),

@@ -136,8 +136,8 @@ class WorldScreen extends StatelessWidget {
         ),
       ));
 
-  Future<void> openChildListing(BuildContext context) =>
-      Navigator.of(context).push<bool>(MaterialPageRoute(
+  Future<SavedChildDraft?> openChildListing(BuildContext context) =>
+      Navigator.of(context).push<SavedChildDraft>(MaterialPageRoute(
         builder: (_) => hasBackend
             ? const AuthGate(childListing: true)
             : const AddListingScreen(childEntry: true),
@@ -170,7 +170,7 @@ class WorldScreen extends StatelessWidget {
     )),
     openChats: () => openOnline(context, 5),
     addShelfToy: (shelf, {label, deal}) async {
-      await Navigator.of(context).push(MaterialPageRoute<bool>(builder: (_) =>
+      await Navigator.of(context).push(MaterialPageRoute<SavedChildDraft>(builder: (_) =>
         hasBackend ? AuthGate(childListing: true, childShelf: shelf, childShelfLabel: label, childShelfDeal: deal)
           : AddListingScreen(shelf: shelf, shelfLabel: label, shelfDeal: deal, childEntry: true)));
     },
@@ -1850,10 +1850,20 @@ class _AddListingScreenState extends State<AddListingScreen> {
           await account.from('listings').upsert(row, onConflict: 'id', ignoreDuplicates: true);
         },
       );
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Оголошення надіслано батькам на підтвердження.')));
-      Navigator.pop(context, true);
+      if (!mounted || account.auth.currentUser?.id != userId) return;
+      if (!widget.childEntry || widget.shelf != null) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Оголошення надіслано батькам на підтвердження.')));
+      }
+      if (widget.childEntry) {
+        Navigator.pop<SavedChildDraft>(context, (
+          owner: userId,
+          family: draft.row['family_id']! as String,
+          listing: draft.row['id']! as String,
+        ));
+      } else {
+        Navigator.pop(context, true);
+      }
     } on FormatException catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(error.message)));
