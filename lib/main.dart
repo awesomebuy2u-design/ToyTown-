@@ -1023,11 +1023,7 @@ class _MyShopScreenState extends State<MyShopScreen> {
   Future<List<Listing>> load() => widget.loadListings?.call() ?? fetchListings(context, mine: true);
   @override
   void initState() { super.initState(); future = load(); }
-  Future<void> refresh() async {
-    final next = load();
-    setState(() => future = next);
-    try { await next; } catch (_) { /* The builder displays the retry state. */ }
-  }
+  Future<void> refresh() async => setState(() { future = load(); });
   Future<void> deleteListing(String id) async {
     if (widget.deleteListing != null) {
       await widget.deleteListing!(id);

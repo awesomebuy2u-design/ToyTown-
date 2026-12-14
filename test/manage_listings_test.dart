@@ -71,7 +71,7 @@ void main() {
         expect(body['target_listing'], 'A');
         brand = body['toy_brand'] as String;
         calls++;
-        return http.Response('null', 200,
+        return http.Response('', 204,
             headers: {'content-type': 'application/json'});
       }),
     );
@@ -96,7 +96,13 @@ void main() {
     expect(editor.initial.brand, 'Початковий');
     await tester.enterText(
         find.widgetWithText(TextField, 'Бренд'), 'Оновлений');
-    await tester.tap(find.text('Зберегти бренд і артикул'));
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Зберегти бренд і артикул'));
+      for (var i = 0; i < 60 && loads < 2; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 15));
+        await tester.pump();
+      }
+    });
     await tester.pumpAndSettle();
     expect(calls, 1);
     expect(loads, 2);
