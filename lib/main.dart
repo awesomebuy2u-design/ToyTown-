@@ -592,7 +592,8 @@ class _HomeShellState extends State<HomeShell> {
         body: active != null
           ? KeyedSubtree(key: ValueKey((active, refreshListings, selectedDeal)),
               child: active == 0 && selectedDeal != null
-                ? CatalogScreen(initialDealType: selectedDeal!.code) : pages[active])
+                ? CatalogScreen(initialDealType: selectedDeal!.code)
+                : active == 1 ? MyShopScreen(openReview: () => open(2)) : pages[active])
           : more
             ? ListView(padding: const EdgeInsets.symmetric(horizontal: 16), children: [
                 for (final (i, icon) in const [(4, Icons.family_restroom_outlined), (0, Icons.storefront_outlined), (3, Icons.map_outlined)])
@@ -969,10 +970,51 @@ class _CatalogScreenState extends State<CatalogScreen>
       );
 }
 
+enum _OwnListingGroup {
+  pending('Очікують підтвердження', Icons.schedule, Color(0xffffedc8)),
+  published('Опубліковані', Icons.storefront_outlined, Color(0xffdef3e9)),
+  other('Архів і відхилені', Icons.inventory_2_outlined, Color(0xffeee9f8));
+
+  const _OwnListingGroup(this.title, this.icon, this.tint);
+  final String title;
+  final IconData icon;
+  final Color tint;
+
+  static _OwnListingGroup forStatus(String status) => switch (status) {
+    'approved' => published,
+    'pending' => pending,
+    _ => other,
+  };
+}
+
+Future<ToyIdentity?> _openOwnIdentityEditor(
+    BuildContext context, Listing item, ToyIdentity initial) async {
+  final guardian = GuardianScope.of(context);
+  if (guardian == null) return null;
+  return Navigator.of(context).push<ToyIdentity>(MaterialPageRoute(
+    builder: (editorContext) => ToyIdentityEditor(
+      title: item.title,
+      initial: initial,
+      save: (value) async {
+        final active = GuardianScope.of(editorContext);
+        if (!editorContext.mounted || !identical(active?.client, guardian.client)) {
+          throw StateError('Adult access expired');
+        }
+        await guardian.client.rpc('edit_listing_identity', params: {
+          'target_listing': item.id,
+          'toy_brand': value.brand,
+          'manufacturer_article': value.model,
+        });
+      },
+    ),
+  ));
+}
+
 class MyShopScreen extends StatefulWidget {
-  const MyShopScreen({super.key, this.loadListings, this.deleteListing});
+  const MyShopScreen({super.key, this.loadListings, this.deleteListing, this.openReview});
   final Future<List<Listing>> Function()? loadListings;
   final Future<void> Function(String)? deleteListing;
+  final VoidCallback? openReview;
   @override
   State<MyShopScreen> createState() => _MyShopScreenState();
 }
@@ -990,23 +1032,82 @@ class _MyShopScreenState extends State<MyShopScreen> {
     }
     if (mounted) await refresh();
   }
+
+  Future<void> editIdentity(Listing item) async {
+    final saved = await _openOwnIdentityEditor(context, item,
+      (brand: item.brand, model: item.modelCode));
+    if (mounted && saved != null) await refresh();
+  }
+
+  Widget groupHeading(_OwnListingGroup group, int count) => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: ListTile(
+      key: ValueKey('my-listings-${group.name}'),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      tileColor: group.tint,
+      textColor: const Color(0xff30253e),
+      iconColor: const Color(0xff49365d),
+      leading: Icon(group.icon),
+      title: Text('${group.title} · $count', style: const TextStyle(fontWeight: FontWeight.w800)),
+      subtitle: group == _OwnListingGroup.pending
+        ? Text(widget.openReview != null ? 'Відкрити перевірку' : 'Ще не видно на ярмарку')
+        : null,
+      trailing: group == _OwnListingGroup.pending && widget.openReview != null
+          ? const Icon(Icons.chevron_right) : null,
+      onTap: group == _OwnListingGroup.pending ? widget.openReview : null,
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => FutureBuilder<List<Listing>>(
     future: future,
     builder: (context, snap) {
-      if (snap.hasError) return Center(child: Text('Спочатку створіть профіль родини у вкладці «Родина». ${snap.error}'));
+      if (snap.hasError) return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('Не вдалося завантажити оголошення.'),
+        TextButton(onPressed: refresh, child: const Text('Спробувати ще раз')),
+      ]));
       if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 4), child: Text('Мої оголошення', style: Theme.of(context).textTheme.titleLarge)),
-        Expanded(child: RefreshIndicator(onRefresh: refresh, child: snap.data!.isEmpty
-        ? ListView(children: const [SizedBox(height: 120), EmptyState(icon: Icons.add_box_outlined, title: 'Ваша крамничка порожня', subtitle: 'Додайте першу іграшку — вона з’явиться після батьківського підтвердження.')])
-        : ListView.separated(padding: const EdgeInsets.all(12), itemCount: snap.data!.length,
-          separatorBuilder: (_, __) => const SizedBox(height: 4), itemBuilder: (_, i) {
-            final item = snap.data![i];
-            return ListingCard(key: ValueKey(item.id), item: item, showStatus: true,
-              onDelete: () => deleteListing(item.id), onChanged: refresh);
-          }))),
-      ]);
+      final rows = snap.data!;
+      final grouped = {for (final group in _OwnListingGroup.values) group: <Listing>[]};
+      for (final item in rows) {
+        grouped[_OwnListingGroup.forStatus(item.status)]!.add(item);
+      }
+      final adult = GuardianScope.of(context) != null;
+      return RefreshIndicator(
+        onRefresh: refresh,
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            if (rows.isEmpty)
+              const SliverToBoxAdapter(child: Padding(
+                padding: EdgeInsets.fromLTRB(12, 36, 12, 12),
+                child: EmptyState(icon: Icons.add_box_outlined, title: 'Ваша крамничка порожня',
+                  subtitle: 'Додайте іграшку через «Додати оголошення» у крамничці.'),
+              )),
+            for (final group in grouped.keys)
+              if (grouped[group]!.isNotEmpty)
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                  sliver: SliverList.builder(
+                    itemCount: grouped[group]!.length + 1,
+                    itemBuilder: (context, index) {
+                      final items = grouped[group]!;
+                      if (index == 0) return groupHeading(group, items.length);
+                      final item = items[index - 1];
+                      return Padding(
+                        key: ValueKey(item.id),
+                        padding: const EdgeInsets.only(bottom: 5),
+                        child: ListingCard(item: item, showStatus: true,
+                          onDelete: () => deleteListing(item.id), onChanged: refresh,
+                          onEditIdentity: adult && group != _OwnListingGroup.other
+                            ? () => editIdentity(item) : null),
+                      );
+                    },
+                  ),
+                ),
+          ],
+        ),
+      );
     },
   );
 }
@@ -1016,9 +1117,9 @@ class ListingCard extends StatefulWidget {
   final VoidCallback? onUnsaved;
   final ValueChanged<Listing>? requestGuardianContact;
   final Future<void> Function()? onDelete;
-  final Future<void> Function()? onChanged;
+  final Future<void> Function()? onChanged, onEditIdentity;
   final Future<String> Function(String)? loadPhoto;
-  const ListingCard({super.key, required this.item, this.showStatus = false, this.readOnly = false, this.onUnsaved, this.onDelete, this.onChanged, this.loadPhoto, this.requestGuardianContact});
+  const ListingCard({super.key, required this.item, this.showStatus = false, this.readOnly = false, this.onUnsaved, this.onDelete, this.onChanged, this.loadPhoto, this.requestGuardianContact, this.onEditIdentity});
   @override
   State<ListingCard> createState() => _ListingCardState();
 }
@@ -1137,6 +1238,13 @@ class _ListingCardState extends State<ListingCard> {
                 onPressed: () => _startListingChat(context, item),
                 child: const Text('Написати родині'),
               ),
+              if (showStatus && widget.onEditIdentity != null)
+                TextButton.icon(
+                  key: ValueKey('quick-listing-identity-${item.id}'),
+                  onPressed: widget.onEditIdentity,
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: const Text('Бренд і артикул'),
+                ),
               if (showStatus && widget.onDelete != null) ContentDeleteButton(
                 key: ValueKey('delete-listing-${item.id}'),
                 kind: DeletableContent.listing,
@@ -1259,23 +1367,8 @@ class _ListingDetailsState extends State<ListingDetails>
   }
 
   Future<void> editIdentity() async {
-    final guardian = GuardianScope.of(context);
-    if (guardian == null || !ownsListing || widget.readOnly) return;
-    final result = await Navigator.of(context).push<ToyIdentity>(MaterialPageRoute(
-      builder: (editorContext) => ToyIdentityEditor(
-        title: widget.item.title,
-        initial: identity,
-        save: (value) async {
-          final activeGuardian = GuardianScope.of(editorContext);
-          if (activeGuardian == null) throw StateError('Adult access expired');
-          await activeGuardian.client.rpc('edit_listing_identity', params: {
-            'target_listing': widget.item.id,
-            'toy_brand': value.brand,
-            'manufacturer_article': value.model,
-          });
-        },
-      ),
-    ));
+    if (!ownsListing || widget.readOnly) return;
+    final result = await _openOwnIdentityEditor(context, widget.item, identity);
     if (!mounted || result == null) return;
     setState(() { loadedIdentity = result; comparisonRefresh++; });
     await widget.onIdentityChanged?.call();
