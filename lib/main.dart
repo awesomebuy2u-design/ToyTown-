@@ -488,8 +488,10 @@ class _AuthScreenState extends State<AuthScreen> {
 }
 
 class HomeShell extends StatefulWidget {
-  const HomeShell({super.key, this.initialTab = 0});
+  const HomeShell({super.key, this.initialTab = 0, this.loadMyListings, this.loadReviewQueue});
   final int initialTab;
+  final Future<List<Listing>> Function()? loadMyListings;
+  final Future<List<Map<String, dynamic>>> Function()? loadReviewQueue;
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
@@ -502,9 +504,26 @@ class _HomeShellState extends State<HomeShell> {
   ParentDeal? selectedDeal;
   int refreshListings = 0;
 
-  void open(int section) => setState(() { index = section; more = false; selectedDeal = null; });
-  void browseDeal(ParentDeal deal) => setState(() { index = 0; more = false; selectedDeal = deal; });
-  void backToHub() => setState(() { index = null; more = false; selectedDeal = null; });
+  bool reviewFromMyListings = false;
+
+  void open(int section, {bool fromMyListings = false}) => setState(() {
+    index = section;
+    more = false;
+    selectedDeal = null;
+    reviewFromMyListings = section == 2 && fromMyListings;
+  });
+  void browseDeal(ParentDeal deal) => setState(() {
+    index = 0;
+    more = false;
+    selectedDeal = deal;
+    reviewFromMyListings = false;
+  });
+  void goBack() => setState(() {
+    index = index == 2 && reviewFromMyListings ? 1 : null;
+    more = false;
+    selectedDeal = null;
+    reviewFromMyListings = false;
+  });
 
   Future<void> addListing() async {
     final account = db;
@@ -575,14 +594,14 @@ class _HomeShellState extends State<HomeShell> {
     final active = index;
     return PopScope(
       canPop: active == null && !more,
-      onPopInvokedWithResult: (popped, _) { if (!popped && (active != null || more)) backToHub(); },
+      onPopInvokedWithResult: (popped, _) { if (!popped && (active != null || more)) goBack(); },
       child: Scaffold(
         backgroundColor: TownSection.family.canvas,
         appBar: AppBar(
           backgroundColor: TownSection.family.surface,
           foregroundColor: TownSection.family.ink,
           surfaceTintColor: Colors.transparent,
-          leading: active != null || more ? BackButton(onPressed: backToHub) : null,
+          leading: active != null || more ? BackButton(onPressed: goBack) : null,
           title: Text(active == 0 && selectedDeal != null
             ? (selectedDeal == ParentDeal.sale ? 'Купівля' : selectedDeal!.label)
             : active != null ? sections[active] : more ? 'Інші розділи' : 'Кабінет батьків'),
@@ -593,7 +612,10 @@ class _HomeShellState extends State<HomeShell> {
           ? KeyedSubtree(key: ValueKey((active, refreshListings, selectedDeal)),
               child: active == 0 && selectedDeal != null
                 ? CatalogScreen(initialDealType: selectedDeal!.code)
-                : active == 1 ? MyShopScreen(openReview: () => open(2)) : pages[active])
+                : active == 1
+                  ? MyShopScreen(loadListings: widget.loadMyListings,
+                      openReview: () => open(2, fromMyListings: true))
+                  : active == 2 ? ModerationScreen(loadQueue: widget.loadReviewQueue) : pages[active])
           : more
             ? ListView(padding: const EdgeInsets.symmetric(horizontal: 16), children: [
                 for (final (i, icon) in const [(4, Icons.family_restroom_outlined), (0, Icons.storefront_outlined), (3, Icons.map_outlined)])
@@ -1977,7 +1999,8 @@ class _AddListingScreenState extends State<AddListingScreen> {
 
 
 class ModerationScreen extends StatefulWidget {
-  const ModerationScreen({super.key});
+  const ModerationScreen({super.key, this.loadQueue});
+  final Future<List<Map<String, dynamic>>> Function()? loadQueue;
   @override
   State<ModerationScreen> createState() => _ModerationScreenState();
 }
@@ -1989,6 +2012,7 @@ class _ModerationScreenState extends State<ModerationScreen> {
   void initState() { super.initState(); future = loadPending(); }
 
   Future<List<Map<String, dynamic>>> loadPending() async {
+    if (widget.loadQueue case final load?) return load();
     final userId = db!.auth.currentUser!.id;
     final member = await apiFor(context).from('family_members').select('family_id').eq('user_id', userId).maybeSingle();
     if (member == null) return [];

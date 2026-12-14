@@ -15,6 +15,59 @@ Listing item(String id, String name, String status, {String brand = ''}) =>
         {'id': id, 'title': name, 'status': status, 'brand': brand});
 
 void main() {
+  for (final systemBack in [false, true]) {
+    testWidgets(
+        'review returns to refreshed listings using '
+        '${systemBack ? 'system' : 'toolbar'} back', (tester) async {
+      var status = 'pending';
+      var loads = 0;
+      const id = 'exchange';
+      const title = 'Настільна гра';
+      await tester.pumpWidget(MaterialApp(
+        home: HomeShell(
+          initialTab: 1,
+          loadMyListings: () async {
+            loads++;
+            return [item(id, title, status)];
+          },
+          loadReviewQueue: () async => [
+            if (status == 'pending') {'id': id, 'title': title},
+          ],
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(loads, 1);
+      await tester.tap(find.text('Відкрити перевірку'));
+      await tester.pumpAndSettle();
+      expect(find.text('На перевірці'), findsOneWidget);
+      expect(find.text(title), findsOneWidget);
+
+      // Simulate the updated server status; never approve a live listing in a test.
+      status = 'approved';
+      if (systemBack) {
+        await tester.binding.handlePopRoute();
+      } else {
+        await tester.tap(find.byType(BackButton));
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Мої оголошення'), findsOneWidget);
+      expect(find.text('Опубліковані · 1'), findsOneWidget);
+      expect(find.byKey(const ValueKey('my-listings-pending')), findsNothing);
+      expect(loads, 2);
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Кабінет батьків'), findsOneWidget);
+      await tester.tap(find.text('Підтвердити публікацію'));
+      await tester.pumpAndSettle();
+      expect(find.text('Немає оголошень на перевірці'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Кабінет батьків'), findsOneWidget);
+      expect(loads, 2);
+    });
+  }
+
   testWidgets(
       'management groups real states and only directs adults to the existing review',
       (tester) async {
