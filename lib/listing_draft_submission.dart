@@ -1,3 +1,6 @@
+/// The saved toy and account that may open its private showcase.
+typedef SavedChildDraft = ({String owner, String family, String listing});
+
 /// One immutable submission. The same listing ID and photo path are kept
 /// until the server acknowledges the draft.
 class ListingDraftSubmission {
