@@ -61,22 +61,22 @@ void main() {
       (tester) async {
     var brand = 'Початковий';
     var calls = 0, loads = 0;
-    final client = SupabaseClient(
-      'https://toytown.example',
-      'demo',
-      authOptions: const AuthClientOptions(autoRefreshToken: false),
-      httpClient: MockClient((request) async {
-        expect(request.url.path, '/rest/v1/rpc/edit_listing_identity');
-        final body = jsonDecode(request.body) as Map<String, dynamic>;
-        expect(body['target_listing'], 'A');
-        brand = body['toy_brand'] as String;
-        calls++;
-        return http.Response('', 204,
-            request: request,
-            headers: {'content-type': 'application/json'});
-      }),
-    );
-    addTearDown(client.dispose);
+    final client = (await tester.runAsync(() async => SupabaseClient(
+          'https://toytown.example',
+          'demo',
+          authOptions: const AuthClientOptions(autoRefreshToken: false),
+          httpClient: MockClient((request) async {
+            expect(request.url.path, '/rest/v1/rpc/edit_listing_identity');
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            expect(body['target_listing'], 'A');
+            brand = body['toy_brand'] as String;
+            calls++;
+            return http.Response('', 204,
+                request: request,
+                headers: {'content-type': 'application/json'});
+          }),
+        )))!;
+    addTearDown(() => tester.runAsync(client.dispose));
     await tester.pumpWidget(GuardianScope(
       client: client,
       close: () {},
