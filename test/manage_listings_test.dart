@@ -72,6 +72,7 @@ void main() {
         brand = body['toy_brand'] as String;
         calls++;
         return http.Response('', 204,
+            request: request,
             headers: {'content-type': 'application/json'});
       }),
     );
