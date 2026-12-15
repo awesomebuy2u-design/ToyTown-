@@ -21,7 +21,10 @@ Listing toy(String id, {String status = 'approved', int shelf = 0}) =>
     });
 
 class _Store extends FamilyShopsRepository {
-  _Store(this.items);
+  _Store(this.items, [this.layout = const ShopShelfLayout()]);
+  final ShopShelfLayout layout;
+  @override
+  Future<ShopShelfLayout> shelfLayout(String shopId) async => layout;
   final List<Listing> items;
   @override
   Future<List<PublicFamilyShop>> browse(String term, int offset) async => [];
@@ -88,8 +91,8 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       SharedPreferencesAsyncPlatform.instance =
           InMemorySharedPreferencesAsync.withData({
-            'toytown.shop.adventure.v1.guest': ['1', '0', '.59', '0'],
-          });
+        'toytown.shop.adventure.v1.guest': ['1', '0', '.59', '0'],
+      });
       final items = <Listing>[];
       await tester.pumpWidget(
         MaterialApp(
@@ -216,6 +219,98 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('cleared shelf stays unlabeled privately after reopening',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 960));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.withData({
+      'toytown.shop.adventure.v1.family-a': ['1', '0', '.59', '0'],
+    });
+    const visitorLayout = ShopShelfLayout(shelfCount: 1, labels: ['Обмін']);
+    final original = Listing.fromMap({
+      'id': 'first',
+      'title': 'Гра',
+      'status': 'approved',
+      'deal_type': 'exchange',
+      'preferred_shelf': 0,
+    });
+    final requests = <(int, String, ShelfListingDeal)>[];
+    final publicationRequests = <List<String>>[];
+    Widget room() => MaterialApp(
+            home: ShopAdventure(
+          hero: const Icon(Icons.pets),
+          name: 'Дружок',
+          scope: 'family-a',
+          loadInventory: () async => ([original], visitorLayout),
+          onOpenListing: (_) async {},
+          onPublishLabels: (labels) async => publicationRequests.add(labels),
+          onAddListing: (shelf, label, deal) async =>
+              requests.add((shelf, label, deal)),
+        ));
+    Future<void> tapKey(String key) async {
+      final target = find.byKey(ValueKey(key));
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    Finder shelfName(String name) => find.descendant(
+          of: find.byKey(const ValueKey('shop-adventure-shelf')),
+          matching: find.text(name),
+        );
+
+    await tester.pumpWidget(room());
+    await tester.pumpAndSettle();
+    await tapKey('shop-mode-listings');
+    expect(shelfName('Обмін'), findsOneWidget);
+    await tapKey('shop-edit-room');
+    final label = find.byKey(const ValueKey('shop-room-label-0'));
+    expect(tester.widget<TextField>(label).controller!.text, 'Обмін');
+    await tapKey('shop-room-save');
+    expect(shelfName('Обмін'), findsOneWidget); // Unchanged still inherits.
+    await tapKey('shop-edit-room');
+    await tapKey('shop-room-clear-label-0');
+    await tapKey('shop-room-save');
+    expect(shelfName('Обмін'), findsNothing);
+    expect(publicationRequests, isEmpty);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(room());
+    await tester.pumpAndSettle();
+    await tapKey('shop-mode-listings');
+    expect(shelfName('Обмін'), findsNothing);
+    final shelf = find.byKey(const ValueKey('shop-adventure-shelf'));
+    await tester.ensureVisible(shelf);
+    await tester.pumpAndSettle();
+    final bounds = tester.getRect(shelf);
+    // Tap above the photo, which has its own detail action.
+    await tester
+        .tapAt(Offset(bounds.center.dx, bounds.top + bounds.height * .23));
+    await tester.pumpAndSettle();
+    for (final deal in ShelfListingDeal.values) {
+      expect(
+          find.byKey(ValueKey('shelf-listing-${deal.name}')), findsOneWidget);
+    }
+    await tapKey('shelf-listing-gift');
+    expect(requests, [(0, '', ShelfListingDeal.gift)]);
+    expect(original.dealType, 'exchange');
+    expect(publicationRequests, isEmpty);
+
+    await tester.pumpWidget(MaterialApp(
+        home: FamilyShopScreen(
+      shop: store,
+      repository: _Store([original], visitorLayout),
+      listingBuilder: (_) => const Text('Список'),
+      detailsBuilder: details,
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Полиця 1 · Обмін'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   test(
     'shelf labels recognize section names and the original label presets',

@@ -843,7 +843,8 @@ class _ShopAdventureState extends State<ShopAdventure>
     if (!_ready || _busy || _choosingShelfSpot) return;
     final workshop = _workshop;
     final edited = await Navigator.of(context).push<ShopRoomLayout>(MaterialPageRoute(
-      builder: (_) => ShopRoomEditor(layout: _layout, workshop: workshop),
+      builder: (_) => ShopRoomEditor(layout: _layout, workshop: workshop,
+        publishedLabels: workshop ? const [] : _inventory.$2.labels),
     ));
     if (!mounted || edited == null) return;
     setState(() {
@@ -1053,10 +1054,8 @@ class _ShopAdventureState extends State<ShopAdventure>
     );
   }
 
-  String _showcaseLabel(int shelf) {
-    final local = shelf < _hallLayout.count ? _hallLayout.labels[shelf] : '';
-    return local.trim().isEmpty ? _inventory.$2.labelAt(shelf) : local;
-  }
+  String _showcaseLabel(int shelf) =>
+      _hallLayout.showcaseLabel(shelf, _inventory.$2.labelAt(shelf));
 
   Widget _shelf(int shelf, double center, double viewport) {
     final label = _listingRoom ? _showcaseLabel(shelf) : _layout.labels[shelf];
@@ -1364,7 +1363,7 @@ class _ShopAdventureState extends State<ShopAdventure>
           OutlinedButton.icon(
             key: const ValueKey('room-request-label-publication'),
             onPressed: !_ready || _busy ? null : () {
-              final labels = List<String>.unmodifiable(_hallLayout.labels);
+              final labels = List<String>.generate(_hallLayout.count, _showcaseLabel, growable: false);
               _runListingFlow(() => widget.onPublishLabels!(labels));
             },
             icon: const Icon(Icons.family_restroom),
