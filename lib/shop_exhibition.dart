@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'dimensional_toy.dart';
 import 'shop_pet_performance.dart';
+import 'shop_guest_order.dart';
 
 enum _ExhibitStyle {
   studio(
@@ -112,7 +113,7 @@ class ShopExhibition extends StatefulWidget {
 class _ShopExhibitionState extends State<ShopExhibition> {
   final _storage = SharedPreferencesAsync();
   _ExhibitSave data = const _ExhibitSave();
-  bool loading = true, writing = false;
+  bool loading = true, writing = false, showNight = false;
   String? loadError, feedback;
   int? staged;
   int cue = 0;
@@ -357,6 +358,15 @@ class _ShopExhibitionState extends State<ShopExhibition> {
 
   @override
   Widget build(BuildContext context) {
+    if (showNight && data.open) {
+      return ShopGuestOrder(
+        scope: widget.scope,
+        hero: widget.hero,
+        backdrop: widget.backdrop,
+        petName: widget.petName,
+        onReturn: () => setState(() => showNight = false),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
           title: const Text('Перша виставка'),
@@ -379,6 +389,7 @@ class _ShopExhibitionState extends State<ShopExhibition> {
                         child: const Text('Спробувати знову')),
                   ])
                 : ListView(
+                    key: PageStorageKey(('first-exhibition', widget.scope)),
                     padding: const EdgeInsets.fromLTRB(14, 10, 14, 20),
                     children: [
                         Text(
@@ -444,6 +455,12 @@ class _ShopExhibitionState extends State<ShopExhibition> {
                           const Text(
                               'Твоя виставка збережена. Можеш зайти й подивитися її знову.'),
                           const SizedBox(height: 8),
+                          FilledButton.tonalIcon(
+                            key: const ValueKey('exhibit-night-order'),
+                            onPressed: () => setState(() => showNight = true),
+                            icon: const Icon(Icons.nights_stay_outlined),
+                            label: const Text('Наступна місія: Ніч музеїв'),
+                          ),
                           OutlinedButton.icon(
                             key: const ValueKey('exhibit-back'),
                             onPressed: () => Navigator.of(context).pop(),
