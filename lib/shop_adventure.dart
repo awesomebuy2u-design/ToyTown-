@@ -468,7 +468,7 @@ class _ShopAdventureState extends State<ShopAdventure>
     }
   }
 
-  Future<void> _runListingFlow(Future<void> Function() action) async {
+  Future<void> _runListingFlow(Future<void> Function() action, {bool showOwnAfterSave = false}) async {
     if (_listingFlow || _busy || (!_listingRoom && _carry != null)) return;
     _listingFlow = true;
     final before = _inventory.$1.map((item) => item.id).toSet();
@@ -476,7 +476,10 @@ class _ShopAdventureState extends State<ShopAdventure>
       await action();
       if (mounted) await _loadInventory();
       if (mounted && _inventory.$1.any((item) => item.status == 'pending' && !before.contains(item.id))) {
-        setState(() => _react(ShopPetMood.proud));
+        setState(() {
+          if (showOwnAfterSave) _showListings = true;
+          _react(ShopPetMood.proud);
+        });
       }
     } finally {
       _listingFlow = false;
@@ -489,7 +492,7 @@ class _ShopAdventureState extends State<ShopAdventure>
     return _runListingFlow(() async {
       final deal = await chooseShelfListingDeal(context, shelf, label);
       if (mounted && deal != null) await add(shelf, label, deal);
-    });
+    }, showOwnAfterSave: true);
   }
 
   Widget _showcaseGuide() => Card(
@@ -1058,11 +1061,16 @@ class _ShopAdventureState extends State<ShopAdventure>
       _hallLayout.showcaseLabel(shelf, _inventory.$2.labelAt(shelf));
 
   Widget _shelf(int shelf, double center, double viewport) {
-    final label = _listingRoom ? _showcaseLabel(shelf) : _layout.labels[shelf];
     final stocking = !_workshop && !_listingRoom && (_carry != null || _carryTrain);
     final showTrain = !_workshop && !_listingRoom && _trainShelf == shelf && _trainReady;
     final single = !_listingRoom && !_workshop && _layout.count == 1;
-    final add = _listingRoom && _ready && !_busy && widget.onAddListing != null;
+    // An idle shelf in the shop is also an entry to real listings. Carrying
+    // toys, welcoming guests and packing orders keep their game-only taps.
+    final add = !_workshop && _ready && !_busy && !stocking &&
+      !_choosingShelfSpot && !_welcoming && !_packingOrder &&
+      widget.onAddListing != null;
+    final label = _listingRoom || add ? _showcaseLabel(shelf) : _layout.labels[shelf];
+    void addListing() => _addToShowcase(shelf, label);
     final realToys = _listingRoom ? _realToys(shelf) : const <Listing>[];
     final photoLoader = widget.signPhoto;
     final objects = [
@@ -1094,7 +1102,7 @@ class _ShopAdventureState extends State<ShopAdventure>
           _carry = null;
           _react(_complete ? ShopPetMood.excited : ShopPetMood.proud);
           _save();
-        }) : add ? () => _addToShowcase(shelf, label)
+        }) : add ? addListing
           : objects.isNotEmpty ? () => setState(() => _toyPulse++) : null,
         child: LayoutBuilder(builder: (_, box) {
           final visibleToys = box.maxWidth >= 125 ? 2 : 1;
@@ -1111,12 +1119,6 @@ class _ShopAdventureState extends State<ShopAdventure>
                 style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
             ))),
           ),
-          if (add)
-            Positioned(left: 3, right: 6, bottom: box.maxHeight * .05,
-              child: const IgnorePointer(child: Center(child: Icon(
-                Icons.add_a_photo_outlined, color: Color(0xffffedcf), size: 19,
-              ))),
-            ),
           if (realToys.isNotEmpty && widget.onOpenListing != null && !stocking)
             Positioned(left: 5, right: 9, bottom: box.maxHeight * .16,
               height: box.maxHeight * .43,
@@ -1174,6 +1176,25 @@ class _ShopAdventureState extends State<ShopAdventure>
                 ),
             ]),
           ),
+          if (add)
+            Positioned(left: 1, right: 1, bottom: box.maxHeight * .015,
+              height: math.min(42, box.maxHeight * .25),
+              child: Center(child: Material(
+                color: const Color(0xff503560),
+                borderRadius: BorderRadius.circular(10),
+                child: InkWell(
+                  key: ValueKey('shelf-add-listing-$shelf'),
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: addListing,
+                  child: Tooltip(
+                    message: 'Додати оголошення на полицю ${shelf + 1}',
+                    child: const SizedBox(width: 44, height: 42,
+                      child: Icon(Icons.add_a_photo_outlined,
+                        color: Color(0xfffff3da), size: 17)),
+                  ),
+                ),
+              )),
+            ),
           ]);
           return stocking && !_busy
             ? _guideFrame(shelfImage, key: 'shop-guide-shelf-$shelf')
@@ -1214,13 +1235,13 @@ class _ShopAdventureState extends State<ShopAdventure>
           children: [
             ChoiceChip(
               key: const ValueKey('shop-mode-play'),
-              label: const Text('Пригода'), avatar: const Icon(Icons.pets, size: 18),
+              label: const Text('Ігрові іграшки'), avatar: const Icon(Icons.pets, size: 18),
               selected: !_showListings,
               onSelected: !_ready || _busy || _choosingShelfSpot ? null : (_) => _switchRoom(false),
             ),
             ChoiceChip(
               key: const ValueKey('shop-mode-listings'),
-              label: const Text('Моя вітрина'), avatar: const Icon(Icons.photo_camera_outlined, size: 18),
+              label: const Text('Мої іграшки'), avatar: const Icon(Icons.photo_camera_outlined, size: 18),
               selectedColor: const Color(0xffccecff),
               selected: _showListings,
               onSelected: !_ready || _busy || _choosingShelfSpot ? null : (_) => _switchRoom(true),
@@ -1404,7 +1425,11 @@ class _ShopAdventureState extends State<ShopAdventure>
           Text('На вітрині: $_stocked із 3'),
           if (_canRearrangeShelf) _shelfControls(),
         ],
-        if (_listingRoom) ...[const SizedBox(height: 8), _showcaseGuide()],
+        if (_listingRoom) ...[
+          if (_inventory.$1.isEmpty && !_inventoryFailed)
+            const Text('На цих полицях будуть лише твої іграшки.'),
+          const SizedBox(height: 8), _showcaseGuide(),
+        ],
         if (_listingRoom && _inventoryFailed) TextButton(onPressed: _loadInventory,
           child: const Text('Не вдалося завантажити оголошення. Повторити')),
         if (_saveFailed) TextButton(
