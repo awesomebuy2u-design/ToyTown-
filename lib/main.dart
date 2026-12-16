@@ -2417,15 +2417,18 @@ class _AgreementNoteDialogState extends State<_AgreementNoteDialog> {
 }
 
 class AgreementsScreen extends StatefulWidget {
-  const AgreementsScreen({super.key});
+  const AgreementsScreen({super.key, this.loadRows});
+  final Future<List<Map<String, dynamic>>> Function()? loadRows;
   @override
   State<AgreementsScreen> createState() => _AgreementsScreenState();
 }
 class _AgreementsScreenState extends State<AgreementsScreen> {
   late Future<List<Map<String,dynamic>>> future;
+  bool changing = false;
   @override
   void initState() { super.initState(); future = loadAgreements(); }
   Future<List<Map<String,dynamic>>> loadAgreements() async {
+    if (widget.loadRows case final load?) return load();
     final client = apiFor(context);
     final userId = db!.auth.currentUser!.id;
     final rows = await client.from('exchange_agreements').select('id,conversation_id,listing_id,proposer_family,receiver_family,created_by,status,note,proposer_confirmed_at,receiver_confirmed_at,created_at').order('created_at', ascending:false);
@@ -2440,30 +2443,63 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
           {...row, '_outgoing': families.contains(row['proposer_family'])},
     ];
   }
-  Future<void> refresh() async => setState(() { future = loadAgreements(); });
-  Future<void> hideAgreement(String id) async {
-    final confirmed = await showDialog<bool>(useRootNavigator: false, context: context, builder: (ctx) => AlertDialog(
-      title: const Text('Прибрати угоду зі списку?'),
-      content: const Text('Угода зникне лише з вашого списку. В іншої родини вона залишиться. Дані про передачу не видаляються.'),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Назад')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Прибрати')),
-      ],
-    ));
-    if (confirmed != true) return;
-    try {
-      await apiFor(context).rpc('hide_own_exchange_agreement', params: {'target_agreement': id});
-      await refresh();
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Не вдалося прибрати угоду: $e')));
+  Future<void> refresh() async {
+    if (!mounted) return;
+    final next = loadAgreements();
+    setState(() => future = next);
+    try { await next; } catch (_) {
+      // FutureBuilder shows the load error and retry action.
     }
   }
+
   Future<void> act(String id, String rpc) async {
-    final confirmed = await showDialog<bool>(useRootNavigator: false, context:context,builder:(ctx)=>AlertDialog(title:Text(rpc=='cancel_exchange_agreement'?'Скасувати домовленість?':rpc=='confirm_exchange_handover'?'Іграшку передано?':'Підтвердити дію?'),content:Text(rpc=='confirm_exchange_handover'?'Підтверджуйте лише фактичну передачу. Після підтвердження обома родинами оголошення зникне з каталогу.':'Зміна стане видимою іншій родині.'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Назад')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Підтвердити'))]));
-    if(confirmed!=true)return;
-    try { await apiFor(context).rpc(rpc, params: {'target_agreement': id}); await refresh(); }
-    catch(e) { if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Дію не виконано: $e'))); }
+    final scope = GuardianScope.of(context);
+    if (changing || scope == null) return;
+    final (title, detail, confirm) = switch (rpc) {
+      'hide_own_exchange_agreement' => (
+        'Прибрати угоду зі списку?',
+        'Угода зникне лише з вашого списку. В іншої родини вона залишиться.',
+        'Прибрати',
+      ),
+      'confirm_exchange_handover' => (
+        'Передача вже відбулася?',
+        'Підтверджуйте лише фактичну передачу. Після підтвердження обома родинами оголошення зникне з каталогу.',
+        'Підтвердити',
+      ),
+      'accept_exchange_agreement' => (
+        'Погодити домовленість?',
+        'Це згода на умови. Фактичну передачу потрібно підтвердити окремо.',
+        'Погодити',
+      ),
+      'reject_exchange_agreement' => (
+        'Відхилити пропозицію?',
+        'Інша родина побачить, що ви відхилили пропозицію.',
+        'Відхилити',
+      ),
+      _ => (
+        'Скасувати домовленість?',
+        'Інша родина побачить, що ви скасували домовленість.',
+        'Скасувати домовленість',
+      ),
+    };
+    setState(() => changing = true);
+    try {
+      final confirmed = await showDialog<bool>(useRootNavigator: false, context: context,
+        builder: (ctx) => AlertDialog(title: Text(title), content: Text(detail), actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Назад')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(confirm)),
+        ]),
+      );
+      if (!mounted || confirmed != true || GuardianScope.of(context)?.client != scope.client) return;
+      await scope.client.rpc(rpc, params: {'target_agreement': id});
+      if (mounted && GuardianScope.of(context)?.client == scope.client) await refresh();
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Не вдалося виконати дію. Оновіть список і спробуйте ще раз.'),
+      ));
+    } finally {
+      if (mounted) setState(() => changing = false);
+    }
   }
   Future<Listing?> _loadPairToy(AgreementToy toy) async {
     final scope = GuardianScope.of(context);
@@ -2500,12 +2536,22 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
     _ => status,
   };
 
-  Widget agreementCard(Map<String, dynamic> row) {
+  Widget agreementCard(Map<String, dynamic> row, {required bool enabled}) {
     final status = row['status'] as String;
     final outgoing = row['_outgoing'] == true;
     final id = row['id'].toString();
     final proposerConfirmed = row['proposer_confirmed_at'] != null;
     final receiverConfirmed = row['receiver_confirmed_at'] != null;
+    final mine = outgoing ? proposerConfirmed : receiverConfirmed;
+    final theirs = outgoing ? receiverConfirmed : proposerConfirmed;
+    final next = switch (status) {
+      'proposed' when outgoing => 'Чекаємо на відповідь іншої родини.',
+      'proposed' => 'Ваша черга: погодьте або відхиліть пропозицію.',
+      'accepted' when mine => 'Ви підтвердили передачу. Чекаємо на іншу родину.',
+      'accepted' when theirs => 'Інша родина вже підтвердила. Ваша черга після фактичної передачі.',
+      'accepted' => 'Підтвердьте, коли передача справді відбудеться.',
+      _ => null,
+    };
     final active = status == 'proposed' || status == 'accepted';
     final done = const ['completed', 'cancelled', 'rejected'].contains(status);
     final pair = AgreementPairReference.fromRow(row);
@@ -2522,6 +2568,12 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
               style: const TextStyle(fontWeight: FontWeight.bold))),
           ]),
           const SizedBox(height: 8),
+          if (next != null) ...[
+            Semantics(liveRegion: true, child: Text(next,
+              key: ValueKey('agreement-next-$id'),
+              style: const TextStyle(fontWeight: FontWeight.w600))),
+            const SizedBox(height: 8),
+          ],
           if (pair != null)
             AgreementPairSummary(
               key: ValueKey('agreement-pair-$id'),
@@ -2540,25 +2592,23 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
           ],
           if (status == 'proposed' && !outgoing)
             Align(alignment: Alignment.centerRight, child: Wrap(spacing: 8, children: [
-              TextButton(onPressed: () => act(id, 'reject_exchange_agreement'), child: const Text('Відхилити')),
-              FilledButton(onPressed: () => act(id, 'accept_exchange_agreement'), child: const Text('Погодити')),
+              TextButton(onPressed: enabled ? () => act(id, 'reject_exchange_agreement') : null, child: const Text('Відхилити')),
+              FilledButton(onPressed: enabled ? () => act(id, 'accept_exchange_agreement') : null, child: const Text('Погодити')),
             ])),
-          if (status == 'accepted' && !(outgoing ? proposerConfirmed : receiverConfirmed))
+          if (status == 'accepted' && !mine)
             Align(alignment: Alignment.centerRight, child: FilledButton.tonal(
-              onPressed: () => act(id, 'confirm_exchange_handover'),
+              onPressed: enabled ? () => act(id, 'confirm_exchange_handover') : null,
               child: const Text('Підтвердити передачу'),
             )),
           if (active && !proposerConfirmed && !receiverConfirmed)
-            TextButton(onPressed: () => act(id, 'cancel_exchange_agreement'),
+            TextButton(onPressed: enabled ? () => act(id, 'cancel_exchange_agreement') : null,
               child: const Text('Скасувати домовленість')),
           if (done)
             Align(alignment: Alignment.centerRight, child: TextButton.icon(
-              key: ValueKey('hide-agreement-$id'), onPressed: () => hideAgreement(id),
+              key: ValueKey('hide-agreement-$id'), onPressed: enabled ? () => act(id, 'hide_own_exchange_agreement') : null,
               icon: const Icon(Icons.delete_outline), label: const Text('Прибрати зі списку'),
             )),
-          if (status == 'accepted')
-            Text('Підтвердження: ваша родина — ${(outgoing ? proposerConfirmed : receiverConfirmed) ? 'так' : 'очікується'}; інша родина — ${(outgoing ? receiverConfirmed : proposerConfirmed) ? 'так' : 'очікується'}',
-              style: const TextStyle(fontSize: 12, color: Colors.black54)),
+
         ]),
       ),
     );
@@ -2572,21 +2622,24 @@ class _AgreementsScreenState extends State<AgreementsScreen> {
         child: TextButton(onPressed: refresh, child: const Text('Не вдалося завантажити домовленості. Повторити'))));
       final rows = snap.data;
       if (rows == null) return const Center(child: CircularProgressIndicator());
-      return RefreshIndicator(onRefresh: refresh, child: ListView.builder(
+      final enabled = !changing && snap.connectionState == ConnectionState.done;
+      return RefreshIndicator(onRefresh: () async { if (enabled) await refresh(); }, child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
         itemCount: rows.length + 1,
         itemBuilder: (context, index) {
           if (index > 0) return Padding(padding: const EdgeInsets.only(bottom: 8),
-            child: agreementCard(rows[index - 1]));
-          if (rows.isEmpty) return const Padding(padding: EdgeInsets.only(top: 100),
-            child: EmptyState(icon: Icons.handshake_outlined, title: 'Домовленостей ще немає',
-              subtitle: 'Надіслані й отримані пропозиції з’являться тут.'));
-          return const Padding(padding: EdgeInsets.only(bottom: 14), child: Column(
+            child: agreementCard(rows[index - 1], enabled: enabled));
+          return Padding(padding: const EdgeInsets.only(bottom: 14), child: Column(
             crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Домовленості родини', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-              SizedBox(height: 6),
-              Text('Підтверджуйте передачу лише після фактичної зустрічі дорослих у громадському місці.'),
+              const Text('Домовленості родини', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+              if (rows.isNotEmpty) const Text('Підтверджуйте передачу лише після фактичної зустрічі дорослих у громадському місці.'),
+              TextButton.icon(key: const ValueKey('agreements-refresh'),
+                onPressed: enabled ? refresh : null, icon: const Icon(Icons.refresh),
+                label: const Text('Оновити домовленості')),
+              if (rows.isEmpty) const EmptyState(icon: Icons.handshake_outlined,
+                title: 'Домовленостей ще немає',
+                subtitle: 'Надіслані й отримані пропозиції з’являться тут.'),
             ],
           ));
         },
