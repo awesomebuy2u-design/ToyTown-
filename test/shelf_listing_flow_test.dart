@@ -312,6 +312,102 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('ordinary shop shelf and camera button open the real child form',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 920));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.withData({
+      'toytown.shop.adventure.v1.guest': ['1', '0', '.59', '0'],
+    });
+    await tester.pumpWidget(const ToyTownApp());
+    await tester.pumpAndSettle();
+    Finder key(String name) => find.byKey(ValueKey(name));
+    Future<void> tap(String name) async {
+      final finder = key(name);
+      if (finder.evaluate().isEmpty)
+        await tester.scrollUntilVisible(finder, 90);
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('world-open-games');
+    await tap('game-shop-style');
+    await tap('shop-open-adventure');
+    expect(find.text('2 · Розклади іграшки'), findsOneWidget);
+    await tap('shop-adventure-shelf');
+    expect(find.text('Додати оголошення'), findsOneWidget);
+    await tester.tap(find.text('Скасувати'));
+    await tester.pumpAndSettle();
+
+    // Game placement on the same shelf keeps priority when carrying a toy.
+    await tap('shop-adventure-toy-0');
+    expect(key('shelf-add-listing-0'), findsNothing);
+    await tap('shop-adventure-shelf');
+    expect(find.text('На вітрині: 1 із 3'), findsOneWidget);
+    expect(find.byType(AddListingScreen), findsNothing);
+
+    await tap('shelf-add-listing-0');
+    await tap('shelf-listing-exchange');
+    final form = tester.widget<AddListingScreen>(find.byType(AddListingScreen));
+    expect(form.shelf, 0);
+    expect(form.shelfDeal, ShelfListingDeal.exchange);
+    expect(find.text('Ціна, грн'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'switching to own photos and adding a toy hides game sketches without changing progress',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 920));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.withData({
+      'toytown.shop.adventure.v1.guest': ['1', '1', '.59', '0'],
+    });
+    final draft = toy('photo', status: 'pending');
+    var items = <Listing>[];
+    await tester.pumpWidget(MaterialApp(
+      home: ShopAdventure(
+        name: 'Дружок',
+        hero: const Icon(Icons.pets),
+        loadInventory: () async => (items, const ShopShelfLayout()),
+        onAddListing: (shelf, _, deal) async {
+          expect(shelf, 0);
+          expect(deal, ShelfListingDeal.gift);
+          items = [draft];
+        },
+        onOpenListing: (_) async {},
+      ),
+    ));
+    await tester.pumpAndSettle();
+    Finder key(String name) => find.byKey(ValueKey(name));
+    Future<void> tap(String name) async {
+      await tester.ensureVisible(key(name));
+      await tester.pumpAndSettle();
+      await tester.tap(key(name));
+      await tester.pumpAndSettle();
+    }
+
+    expect(key('shop-shelf-toy-0'), findsOneWidget);
+    await tap('shop-mode-listings');
+    expect(key('shop-shelf-toy-0'), findsNothing);
+    expect(
+        find.text('На цих полицях будуть лише твої іграшки.'), findsOneWidget);
+    await tap('shop-mode-play');
+    expect(key('shop-shelf-toy-0'), findsOneWidget);
+    await tap('shelf-add-listing-0');
+    await tap('shelf-listing-gift');
+    expect(key('shop-shelf-toy-0'), findsNothing);
+    expect(key('room-listing-photo'), findsOneWidget);
+    await tap('shop-mode-play');
+    expect(key('shop-shelf-toy-0'), findsOneWidget);
+    expect(find.text('На вітрині: 1 із 3'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   test(
     'shelf labels recognize section names and the original label presets',
     () {
