@@ -615,6 +615,8 @@ class _VillagePainter extends CustomPainter {
       ..strokeWidth = 28);
     c.drawPath(paths, p..color = evening ? const Color(0xffefd4c3) : const Color(0xfffff0ce)
       ..strokeWidth = 13);
+    // The town is layered as a lived-in place, not four isolated destination cards.
+    drawTownDetails(c);
     p.style = PaintingStyle.fill;
     for (final pos in const [Offset(24, 253), Offset(371, 255), Offset(41, 445), Offset(355, 447)]) tree(c, pos);
     building(c, const Offset(101, 151), const Color(0xFFEA9E91), 0);
@@ -622,11 +624,141 @@ class _VillagePainter extends CustomPainter {
     building(c, const Offset(299, 151), ownColor, 1);
     building(c, const Offset(101, 354), const Color(0xFF91B8D4), 2);
     building(c, const Offset(299, 354), const Color(0xFFD2B2D5), 3);
+    drawForegroundLife(c);
     for (final pos in const [Offset(146, 449), Offset(254, 444), Offset(154, 57), Offset(25, 87)]) {
       c.drawCircle(pos, 4, p..color = const Color(0xFFF1B4BB));
       c.drawCircle(pos + const Offset(5, 0), 3, p);
       c.drawCircle(pos + const Offset(2, 4), 3, p);
       c.drawCircle(pos + const Offset(2, 1), 2, p..color = const Color(0xFFFFE797));
+    }
+  }
+
+
+  void drawTownDetails(Canvas c) {
+    final p = Paint()..style = PaintingStyle.fill;
+    final muted = evening ? const Color(0xff78939b) : const Color(0xff9bc4ad);
+    // Distant neighborhood gives the horizon depth.
+    for (final spec in <(double,double,double,Color)>[
+      (8, 125, 43, const Color(0xffe8b8a2)),
+      (350, 116, 40, const Color(0xffc6b3dc)),
+      (43, 148, 31, const Color(0xffe8cf91)),
+      (330, 145, 34, const Color(0xff9dc9c1)),
+    ]) {
+      final (x, y, w, color) = spec;
+      c.drawOval(Rect.fromLTWH(x - 4, y + 10, w + 12, 9), p..color = const Color(0x244b5548));
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x, y, w, 23),
+        const Radius.circular(5)), p..color = color);
+      final roof = Path()..moveTo(x - 4, y + 2)..lineTo(x + w / 2, y - 13)
+        ..lineTo(x + w + 4, y + 2)..close();
+      c.drawPath(roof, p..color = Color.lerp(color, const Color(0xff875f70), .34)!);
+      for (var i = 0; i < 2; i++) {
+        c.drawRRect(RRect.fromRectAndRadius(
+          Rect.fromLTWH(x + 6 + i * (w - 17) / 2, y + 8, 8, 9),
+          const Radius.circular(2)),
+          p..color = evening ? const Color(0xffffdf9b) : const Color(0xffb9e6eb));
+      }
+    }
+    // A winding side lane and little crossing stones connect the districts.
+    final lane = Path()..moveTo(0, 326)..cubicTo(62, 305, 71, 386, 0, 405)
+      ..moveTo(400, 320)..cubicTo(337, 303, 330, 386, 400, 408);
+    c.drawPath(lane, p..color = evening ? const Color(0xff8f8c9d) : const Color(0xffc5b991)
+      ..style = PaintingStyle.stroke..strokeWidth = 13..strokeCap = StrokeCap.round);
+    c.drawPath(lane, p..color = evening ? const Color(0xffd9c6c1) : const Color(0xffffedc9)
+      ..style = PaintingStyle.stroke..strokeWidth = 9);
+    p.style = PaintingStyle.fill;
+    for (var i = 0; i < 4; i++) {
+      final y = 316.0 + i * 12;
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(8, y, 12, 5),
+        const Radius.circular(2)), p..color = const Color(0x88fff8df));
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(380, y, 12, 5),
+        const Radius.circular(2)), p..color = const Color(0x88fff8df));
+    }
+    // Small street lamps, warm at dusk.
+    for (final x in [72.0, 328.0]) {
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x - 2, 287, 4, 39),
+        const Radius.circular(2)), p..color = const Color(0xff806c60));
+      c.drawLine(Offset(x - 2, 290), Offset(x + 8, 284),
+        p..color = const Color(0xff806c60)..strokeWidth = 3);
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x + 3, 278, 12, 10),
+        const Radius.circular(4)), p..color = evening ? const Color(0xffffe39b) : const Color(0xfff8edc8));
+      if (evening) {
+        final glow = Rect.fromCircle(center: Offset(x + 9, 283), radius: 18);
+        c.drawCircle(glow.center, glow.width / 2, p..shader = RadialGradient(
+          colors: [const Color(0x55ffe39b), const Color(0x00ffe39b)],
+        ).createShader(glow));
+        p.shader = null;
+      }
+    }
+    // Flower beds and stepping stones animate subtly with the breeze.
+    final sway = math.sin(motion.value * math.pi * 2) * 1.5;
+    for (final x in [87.0, 313.0]) {
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x - 19, 405, 38, 13),
+        const Radius.circular(6)), p..color = const Color(0xffb98670));
+      for (var i = 0; i < 4; i++) {
+        final fx = x - 13 + i * 9.0;
+        c.drawLine(Offset(fx, 408), Offset(fx + sway, 393 - (i.isEven ? 3 : 0)),
+          p..color = const Color(0xff57956f)..strokeWidth = 2);
+        final center = Offset(fx + sway, 392 - (i.isEven ? 3 : 0));
+        for (var petal = 0; petal < 5; petal++) {
+          final a = petal * math.pi * 2 / 5;
+          c.drawCircle(center + Offset(math.cos(a) * 4, math.sin(a) * 4),
+            3.3, p..color = [const Color(0xffef9eae), const Color(0xffffd16f),
+              const Color(0xffb5a8df), const Color(0xfff2a77d)][i]);
+        }
+        c.drawCircle(center, 2, p..color = const Color(0xfffff1c5));
+      }
+    }
+    // A tiny market kiosk makes the square feel occupied.
+    c.drawOval(const Rect.fromLTWH(12, 207, 52, 10), p..color = const Color(0x294b5548));
+    c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(16, 180, 44, 28),
+      const Radius.circular(5)), p..color = const Color(0xffffe5bd));
+    c.drawRect(const Rect.fromLTWH(13, 174, 50, 9), p..color = const Color(0xffd88f83));
+    for (var i = 0; i < 5; i++) {
+      c.drawRect(Rect.fromLTWH(13 + i * 10.0, 174, 10, 9), p..color =
+        i.isEven ? const Color(0xfff7c5a6) : const Color(0xfffff0d6));
+    }
+    c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(31, 190, 14, 18),
+      const Radius.circular(3)), p..color = const Color(0xffa5cdd0));
+    // Little park benches beside the lower path.
+    for (final x in [67.0, 333.0]) {
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x - 12, 454, 24, 5),
+        const Radius.circular(2)), p..color = const Color(0xffb77d58));
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x - 10, 448, 20, 4),
+        const Radius.circular(2)), p..color = const Color(0xffd39a6d));
+      for (final dx in [-8.0, 8.0]) {
+        c.drawRect(Rect.fromLTWH(x + dx - 1, 458, 2, 6), p..color = const Color(0xff80634f));
+      }
+    }
+    // Distant tree line adds scale behind the main square.
+    for (var i = 0; i < 7; i++) {
+      final x = 12.0 + i * 62;
+      final y = 167.0 + (i.isEven ? 4 : 0);
+      c.drawRect(Rect.fromLTWH(x - 2, y - 3, 4, 13), p..color = const Color(0xff98785b));
+      c.drawCircle(Offset(x, y - 10), 9, p..color = muted);
+      c.drawCircle(Offset(x - 6, y - 5), 6, p..color = Color.lerp(muted, Colors.white, .18)!);
+    }
+  }
+
+  void drawForegroundLife(Canvas c) {
+    final p = Paint()..style = PaintingStyle.fill;
+    // Painted curb edges make the plaza read as a connected pedestrian square.
+    for (final x in [116.0, 284.0]) {
+      c.drawOval(Rect.fromLTWH(x - 15, 464, 30, 7), p..color = const Color(0x22504b42));
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x - 14, 459, 28, 5),
+        const Radius.circular(2)), p..color = const Color(0xffd8c69f));
+    }
+    // Tiny pennants over the market add a sense of celebration.
+    final banner = Path()..moveTo(67, 118)..quadraticBezierTo(200, 91, 333, 118);
+    c.drawPath(banner, p..color = const Color(0xffb98d91)
+      ..style = PaintingStyle.stroke..strokeWidth = 1.5);
+    p.style = PaintingStyle.fill;
+    for (var i = 0; i < 9; i++) {
+      final x = 78.0 + i * 30;
+      final y = 116 - math.sin(i * math.pi / 8) * 6;
+      final flag = Path()..moveTo(x, y)..lineTo(x + 11, y + 1)
+        ..lineTo(x + 5.5, y + 12)..close();
+      c.drawPath(flag, p..color = [const Color(0xffed9e9c),
+        const Color(0xffffd27c), const Color(0xff9eb9dc)][i % 3]);
     }
   }
 
