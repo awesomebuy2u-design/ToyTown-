@@ -751,6 +751,7 @@ class _VillagePainter extends CustomPainter {
     final banner = Path()..moveTo(67, 118)..quadraticBezierTo(200, 91, 333, 118);
     c.drawPath(banner, p..color = const Color(0xffb98d91)
       ..style = PaintingStyle.stroke..strokeWidth = 1.5);
+    p.style = PaintingStyle.fill;
     for (var i = 0; i < 9; i++) {
       final x = 78.0 + i * 30;
       final y = 116 - math.sin(i * math.pi / 8) * 6;
