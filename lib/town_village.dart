@@ -193,6 +193,35 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
     );
   }
 
+  int residentVisits = 0;
+
+  Future<void> talkToMechanic() async {
+    final visitNumber = ++residentVisits;
+    final visitMarket = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('🧑‍🔧 Майстер Тойко'),
+        content: Text(visitNumber == 1
+          ? 'Привіт! Я Майстер Тойко. Тут я лагоджу іграшки та допомагаю мешканцям знаходити нові пригоди. На ярмарку завжди є цікаві знахідки!'
+          : 'Знову радий тебе бачити! На ярмарку можна знайти іграшки для обміну, дарування та нових історій.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Пізніше'),
+          ),
+          FilledButton(
+            key: const ValueKey('village-resident-market'),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('На ярмарок'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && visitMarket == true) {
+      visit(const Offset(200, 205), widget.openToys);
+    }
+  }
+
   Future<void> openFountain() async {
     final goToGames = await showDialog<bool>(
       context: context,
@@ -369,6 +398,32 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
               ),
             );
           },
+        ),
+        Positioned(
+          left: 174 * scale,
+          top: 158 * scale,
+          width: 52 * scale,
+          height: 52 * scale,
+          child: AnimatedBuilder(
+            animation: motion,
+            builder: (context, child) => Transform.translate(
+              offset: Offset(0, math.sin(motion.value * math.pi * 2) * 2 * scale),
+              child: child,
+            ),
+            child: Tooltip(
+              message: 'Поговорити з майстром Тойком',
+              child: Semantics(
+                button: true,
+                label: 'Майстер Тойко, мешканець містечка',
+                child: _MapToyButton(
+                  key: const ValueKey('village-resident-mechanic'),
+                  onPressed: talkToMechanic,
+                  child: Icon(Icons.engineering_rounded,
+                    size: 29 * scale, color: const Color(0xff8a5d45)),
+                ),
+              ),
+            ),
+          ),
         ),
         if (discovered.length == treasures.length)
           Positioned(
