@@ -9,7 +9,7 @@ class TownVillage extends StatelessWidget {
   const TownVillage({super.key, required this.openToys, required this.openShop,
     required this.openPet, required this.openGames, required this.theme,
     required this.front, required this.balloons, required this.flowers,
-    required this.awning, required this.petName, this.openPark,
+    required this.awning, required this.petName, this.openPark, this.openQuests,
     this.portrait = const PetPortrait()});
   final PetPortrait portrait;
   final VoidCallback openToys, openShop, openPet;
