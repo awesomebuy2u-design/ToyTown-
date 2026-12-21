@@ -17,6 +17,41 @@ void _noop() {}
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  testWidgets('resident mechanic greets the player and opens the toy market', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(400, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var marketOpened = 0;
+    await tester.pumpWidget(reduced(Padding(
+      padding: const EdgeInsets.all(16),
+      child: VillageMap(
+        openToys: () => marketOpened++,
+        openShop: _noop, openPet: _noop, openGames: _noop,
+        theme: 'mint', front: 'classic',
+        balloons: false, flowers: false, awning: false,
+      ),
+    )));
+    await tester.pumpAndSettle();
+
+    final resident = find.byKey(const ValueKey('village-resident-mechanic'));
+    expect(resident, findsOneWidget);
+    await tester.tap(resident);
+    await tester.pumpAndSettle();
+    expect(find.text('🧑‍🔧 Майстер Тойко'), findsOneWidget);
+    expect(find.textContaining('допомагаю мешканцям'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('village-resident-market')));
+    await tester.pumpAndSettle();
+    expect(marketOpened, 1);
+    expect(find.byType(AlertDialog), findsNothing);
+
+    await tester.tap(resident);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Знову радий тебе бачити'), findsOneWidget);
+    await tester.tap(find.text('Пізніше'));
+    await tester.pumpAndSettle();
+    expect(marketOpened, 1);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('each village building opens its own destination', (tester) async {
     await tester.binding.setSurfaceSize(const Size(400, 600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
