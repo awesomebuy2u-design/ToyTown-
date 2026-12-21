@@ -18,6 +18,7 @@ import 'listing_draft_submission.dart';
 import 'app_version.dart';
 import 'playroom.dart';
 import 'town_quests.dart';
+import 'secret_garden.dart';
 import 'park_lantern_game.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -937,6 +938,10 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     ),
   ));
 
+  void openSecretGarden() => Navigator.of(context).push<void>(MaterialPageRoute(
+    builder: (_) => const SecretGardenScreen(),
+  ));
+
   void refreshQuestReward() {
     if (mounted) setState(() {});
   }
@@ -960,7 +965,9 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
           TownVillage(openToys: () => go(widget.openListings), openShop: () => go(() => showTab(2)),
             openPet: () => go(() => showTab(1)), openGames: () => go(() => showTab(3)),
             openPark: openLanternPark,
-            openQuests: () => go(openQuests), theme: shopTheme, front: shopFront,
+            openQuests: () => go(openQuests),
+            openSecretGarden: () => go(openSecretGarden),
+            secretGardenUnlocked: quests.medalUnlocked, theme: shopTheme, front: shopFront,
             balloons: decorated, flowers: flowers, awning: awning, petName: petName,
             portrait: questPet(quests.medalEquipped)),
         ])),
