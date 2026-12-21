@@ -52,6 +52,31 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('mechanic can guide the player to town quests', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(400, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var questsOpened = 0;
+    await tester.pumpWidget(reduced(Padding(
+      padding: const EdgeInsets.all(16),
+      child: VillageMap(
+        openToys: _noop, openShop: _noop, openPet: _noop, openGames: _noop,
+        openQuests: () => questsOpened++,
+        theme: 'mint', front: 'classic',
+        balloons: false, flowers: false, awning: false,
+      ),
+    )));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('village-resident-mechanic')));
+    await tester.pumpAndSettle();
+    expect(find.text('Завдання містечка'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('village-resident-quests')));
+    await tester.pumpAndSettle();
+    expect(questsOpened, 1);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('each village building opens its own destination', (tester) async {
     await tester.binding.setSurfaceSize(const Size(400, 600));
     addTearDown(() => tester.binding.setSurfaceSize(null));

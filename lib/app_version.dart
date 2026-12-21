@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
-const toyTownVersion = '1.0.102';
+const toyTownVersion = '1.0.103';
 
 void showToyTownVersion(BuildContext context) => showAboutDialog(
   context: context,
   useRootNavigator: false,
   applicationName: 'ToyTown',
-  applicationVersion: '$toyTownVersion · збірка 112',
+  applicationVersion: '$toyTownVersion · збірка 113',
   applicationIcon: const Icon(Icons.toys, size: 40),
 );

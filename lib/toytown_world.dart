@@ -959,7 +959,8 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
         body: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
           TownVillage(openToys: () => go(widget.openListings), openShop: () => go(() => showTab(2)),
             openPet: () => go(() => showTab(1)), openGames: () => go(() => showTab(3)),
-            openPark: openLanternPark, theme: shopTheme, front: shopFront,
+            openPark: openLanternPark,
+            openQuests: () => go(openQuests), theme: shopTheme, front: shopFront,
             balloons: decorated, flowers: flowers, awning: awning, petName: petName,
             portrait: questPet(quests.medalEquipped)),
         ])),
