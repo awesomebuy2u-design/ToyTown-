@@ -13,7 +13,7 @@ class TownVillage extends StatelessWidget {
     this.portrait = const PetPortrait()});
   final PetPortrait portrait;
   final VoidCallback openToys, openShop, openPet;
-  final VoidCallback? openGames, openPark;
+  final VoidCallback? openGames, openPark, openQuests;
   final String theme, front, petName;
   final bool balloons, flowers, awning;
 
@@ -22,7 +22,7 @@ class TownVillage extends StatelessWidget {
     const Text('Торкнися будиночка, щоб завітати, або досліди стежки.'),
     const SizedBox(height: 12),
     VillageMap(openToys: openToys, openShop: openShop, openPet: openPet,
-      openGames: openGames, openPark: openPark, theme: theme, front: front, balloons: balloons,
+      openGames: openGames, openPark: openPark, openQuests: openQuests, theme: theme, front: front, balloons: balloons,
       flowers: flowers, awning: awning, petName: petName, portrait: portrait),
     const SizedBox(height: 12),
     PetKindnessQuest(petName: petName, openPet: openPet),
@@ -51,9 +51,9 @@ class VillageMap extends StatefulWidget {
   const VillageMap({super.key, required this.openToys, required this.openShop,
     required this.openPet, required this.openGames, required this.theme,
     required this.front, required this.balloons, required this.flowers, required this.awning,
-    this.petName = 'Улюбленець', this.openPark, this.portrait = const PetPortrait()});
+    this.petName = 'Улюбленець', this.openPark, this.openQuests, this.portrait = const PetPortrait()});
   final VoidCallback openToys, openShop, openPet;
-  final VoidCallback? openGames, openPark;
+  final VoidCallback? openGames, openPark, openQuests;
   final String theme, front, petName;
   final PetPortrait portrait;
   final bool balloons, flowers, awning;
@@ -197,7 +197,7 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
 
   Future<void> talkToMechanic() async {
     final visitNumber = ++residentVisits;
-    final visitMarket = await showDialog<bool>(
+    final choice = await showDialog<int>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('🧑‍🔧 Майстер Тойко'),
@@ -206,19 +206,27 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
           : 'Знову радий тебе бачити! На ярмарку можна знайти іграшки для обміну, дарування та нових історій.'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
+            onPressed: () => Navigator.pop(dialogContext, 0),
             child: const Text('Пізніше'),
           ),
+          if (widget.openQuests != null)
+            OutlinedButton(
+              key: const ValueKey('village-resident-quests'),
+              onPressed: () => Navigator.pop(dialogContext, 2),
+              child: const Text('Завдання містечка'),
+            ),
           FilledButton(
             key: const ValueKey('village-resident-market'),
-            onPressed: () => Navigator.pop(dialogContext, true),
+            onPressed: () => Navigator.pop(dialogContext, 1),
             child: const Text('На ярмарок'),
           ),
         ],
       ),
     );
-    if (mounted && visitMarket == true) {
+    if (mounted && choice == 1) {
       visit(const Offset(200, 205), widget.openToys);
+    } else if (mounted && choice == 2) {
+      widget.openQuests?.call();
     }
   }
 
