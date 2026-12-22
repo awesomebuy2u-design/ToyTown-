@@ -5,6 +5,7 @@ import 'pet_wardrobe.dart';
 import 'daily_pet_tasks.dart';
 import 'pet_memory_game.dart';
 import 'toy_sort_game.dart';
+import 'find_and_tidy_game.dart';
 import 'town_village.dart';
 import 'town_home_design.dart';
 import 'town_section_colors.dart';
@@ -639,6 +640,20 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
     }
   }
 
+  Future<void> playFindAndTidyGame() async {
+    if (gameOpen) return;
+    setState(() => gameOpen = true);
+    try {
+      await Navigator.of(context).push<bool>(MaterialPageRoute(
+        builder: (_) => FindAndTidyGame(
+          onFinish: () => quests.complete(TownQuest.tidy),
+        ),
+      ));
+    } finally {
+      if (mounted) setState(() => gameOpen = false);
+    }
+  }
+
   Future<void> playSortingGame({bool fromQuest = false}) async {
     if (gameOpen) return;
     setState(() => gameOpen = true);
@@ -927,12 +942,7 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
           case TownQuest.lanterns:
             openLanternPark(fromQuest: true);
           case TownQuest.tidy:
-            Navigator.of(context).push<void>(MaterialPageRoute(
-              builder: (_) => PlayroomScreen.tidy(
-                pet: questPet(quests.medalEquipped, grounded: false),
-                onTidyComplete: () => quests.complete(TownQuest.tidy),
-              ),
-            ));
+            playFindAndTidyGame();
         }
       },
     ),
@@ -1146,6 +1156,9 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
             TownHomeLink(key: const ValueKey('world-play-sorting'), title: 'Розклади іграшки',
               icon: Icons.inventory_2_outlined, tint: const Color(0xffcde8dc),
               onTap: gameOpen ? null : playSortingGame),
+            TownHomeLink(key: const ValueKey('world-play-tidy-room'), title: 'Знайди речі й наведи порядок',
+              icon: Icons.cleaning_services_rounded, tint: const Color(0xffffe1bf),
+              onTap: ready && !saving && !gameOpen ? playFindAndTidyGame : null),
             const SizedBox(height: 12),
             Card(child: ListTile(
               leading: const Icon(Icons.stars_rounded, color: Color(0xFFE3A83C)),
