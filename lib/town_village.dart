@@ -9,11 +9,12 @@ class TownVillage extends StatelessWidget {
   const TownVillage({super.key, required this.openToys, required this.openShop,
     required this.openPet, required this.openGames, required this.theme,
     required this.front, required this.balloons, required this.flowers,
-    required this.awning, required this.petName, this.openPark, this.openQuests,
-    this.portrait = const PetPortrait()});
+    required this.awning, required this.petName, this.openPark, this.openQuests, this.openSecretGarden,
+    this.secretGardenUnlocked = false, this.portrait = const PetPortrait()});
   final PetPortrait portrait;
   final VoidCallback openToys, openShop, openPet;
-  final VoidCallback? openGames, openPark, openQuests;
+  final VoidCallback? openGames, openPark, openQuests, openSecretGarden;
+  final bool secretGardenUnlocked;
   final String theme, front, petName;
   final bool balloons, flowers, awning;
 
@@ -38,6 +39,7 @@ class TownVillage extends StatelessWidget {
       ('games', 'Ігрова галявина', 'Знайди пари карток або розклади іграшки', Icons.extension_rounded, openGames),
       if (openPark != null)
         ('park', 'Вечірній парк', 'Засвіти ліхтарики на стежці', Icons.emoji_objects_rounded, openPark),
+      ('garden', 'Таємний сад', secretGardenUnlocked ? 'Посади квіти й облаштуй затишний куточок' : 'Відкриється після трьох головних квестів', Icons.local_florist_rounded, secretGardenUnlocked ? openSecretGarden : null),
     ]) Card(margin: const EdgeInsets.only(bottom: 10), clipBehavior: Clip.antiAlias,
       child: ListTile(key: ValueKey('village-link-${place.$1}'),
         leading: Icon(place.$4, color: const Color(0xFF568B7B)),
