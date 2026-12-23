@@ -49,7 +49,9 @@ void main() {
       }
     }
     expect(find.text('Знайдено й розкладено: 9 із 9'), findsOneWidget);
-    expect(find.byKey(const ValueKey('tidy-room-finish')), findsOneWidget);
+    final finish = find.byKey(const ValueKey('tidy-room-finish'));
+    await tester.ensureVisible(finish);
+    expect(finish, findsOneWidget);
     expect(completed, 1);
     expect(tester.takeException(), isNull);
   });
