@@ -10,14 +10,20 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: FindAndTidyGame(onFinish: () => completed++)));
 
     expect(find.text('Знайдено й розкладено: 0 із 9'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('tidy-toy-0')));
+    final firstToy = find.byKey(const ValueKey('tidy-toy-0'));
+    await tester.ensureVisible(firstToy);
+    await tester.tap(firstToy);
+    await tester.pumpAndSettle();
     final plush = find.byKey(const ValueKey('tidy-home-plush'));
     await tester.ensureVisible(plush);
     await tester.tap(plush);
     await tester.pumpAndSettle();
     expect(find.text('Знайдено й розкладено: 1 із 9'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('tidy-toy-1')));
+    final secondToy = find.byKey(const ValueKey('tidy-toy-1'));
+    await tester.ensureVisible(secondToy);
+    await tester.tap(secondToy);
+    await tester.pumpAndSettle();
     final vehicles = find.byKey(const ValueKey('tidy-home-vehicles'));
     await tester.ensureVisible(vehicles);
     await tester.tap(vehicles);
@@ -32,7 +38,10 @@ void main() {
     };
     for (final entry in groups.entries) {
       for (final index in entry.value) {
-        await tester.tap(find.byKey(ValueKey('tidy-toy-$index')));
+        final toy = find.byKey(ValueKey('tidy-toy-$index'));
+        await tester.ensureVisible(toy);
+        await tester.tap(toy);
+        await tester.pumpAndSettle();
         final basket = find.byKey(ValueKey('tidy-home-${entry.key}'));
         await tester.ensureVisible(basket);
         await tester.tap(basket);
