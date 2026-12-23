@@ -11,12 +11,16 @@ void main() {
 
     expect(find.text('Знайдено й розкладено: 0 із 9'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('tidy-toy-0')));
-    await tester.tap(find.byKey(const ValueKey('tidy-home-plush')));
+    final plush = find.byKey(const ValueKey('tidy-home-plush'));
+    await tester.ensureVisible(plush);
+    await tester.tap(plush);
     await tester.pumpAndSettle();
     expect(find.text('Знайдено й розкладено: 1 із 9'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('tidy-toy-1')));
-    await tester.tap(find.byKey(const ValueKey('tidy-home-vehicles')));
+    final vehicles = find.byKey(const ValueKey('tidy-home-vehicles'));
+    await tester.ensureVisible(vehicles);
+    await tester.tap(vehicles);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('tidy-room-hint')), findsOneWidget);
     expect(find.text('Знайдено й розкладено: 1 із 9'), findsOneWidget);
@@ -29,7 +33,9 @@ void main() {
     for (final entry in groups.entries) {
       for (final index in entry.value) {
         await tester.tap(find.byKey(ValueKey('tidy-toy-$index')));
-        await tester.tap(find.byKey(ValueKey('tidy-home-${entry.key}')));
+        final basket = find.byKey(ValueKey('tidy-home-${entry.key}'));
+        await tester.ensureVisible(basket);
+        await tester.tap(basket);
         await tester.pumpAndSettle();
       }
     }
