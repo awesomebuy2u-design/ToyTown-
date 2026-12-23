@@ -942,7 +942,12 @@ class _ToyTownWorldState extends State<ToyTownWorld> with WidgetsBindingObserver
           case TownQuest.lanterns:
             openLanternPark(fromQuest: true);
           case TownQuest.tidy:
-            playFindAndTidyGame();
+            Navigator.of(context).push<void>(MaterialPageRoute(
+              builder: (_) => PlayroomScreen.tidy(
+                pet: questPet(quests.medalEquipped, grounded: false),
+                onTidyComplete: () => quests.complete(TownQuest.tidy),
+              ),
+            ));
         }
       },
     ),
