@@ -3,56 +3,69 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:toytown/find_and_tidy_game.dart';
 
 void main() {
-  testWidgets('find-and-tidy room sorts every toy and completes once', (tester) async {
+  testWidgets('find-and-tidy room sorts all nine toys and completes once', (tester) async {
     var completed = 0;
     await tester.binding.setSurfaceSize(const Size(420, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(MaterialApp(home: FindAndTidyGame(onFinish: () => completed++)));
+    await tester.pumpWidget(MaterialApp(
+      home: FindAndTidyGame(onFinish: () => completed++),
+    ));
 
     expect(find.text('Знайдено й розкладено: 0 із 9'), findsOneWidget);
-    final firstToy = find.byKey(const ValueKey('tidy-toy-0'));
-    await tester.ensureVisible(firstToy);
-    await tester.tap(firstToy);
-    await tester.pumpAndSettle();
-    final plush = find.byKey(const ValueKey('tidy-home-plush'));
-    await tester.ensureVisible(plush);
-    await tester.tap(plush);
-    await tester.pumpAndSettle();
-    expect(find.text('Знайдено й розкладено: 1 із 9'), findsOneWidget);
-
-    final secondToy = find.byKey(const ValueKey('tidy-toy-1'));
-    await tester.ensureVisible(secondToy);
-    await tester.tap(secondToy);
-    await tester.pumpAndSettle();
-    final vehicles = find.byKey(const ValueKey('tidy-home-vehicles'));
-    await tester.ensureVisible(vehicles);
-    await tester.tap(vehicles);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('tidy-room-hint')), findsOneWidget);
-    expect(find.text('Знайдено й розкладено: 1 із 9'), findsOneWidget);
-
-    const groups = <String, List<int>>{
-      'plush': [1, 2],
-      'vehicles': [3, 4, 5],
-      'creative': [6, 7, 8],
+    const homes = <int, String>{
+      0: 'plush',
+      1: 'plush',
+      2: 'plush',
+      3: 'vehicles',
+      4: 'vehicles',
+      5: 'vehicles',
+      6: 'creative',
+      7: 'creative',
+      8: 'creative',
     };
-    for (final entry in groups.entries) {
-      for (final index in entry.value) {
-        final toy = find.byKey(ValueKey('tidy-toy-$index'));
-        await tester.ensureVisible(toy);
-        await tester.tap(toy);
-        await tester.pumpAndSettle();
-        final basket = find.byKey(ValueKey('tidy-home-${entry.key}'));
-        await tester.ensureVisible(basket);
-        await tester.tap(basket);
-        await tester.pumpAndSettle();
-      }
+
+    for (var index = 0; index < 9; index++) {
+      final toy = find.byKey(ValueKey('tidy-toy-$index'));
+      await tester.ensureVisible(toy);
+      await tester.tap(toy);
+      await tester.pumpAndSettle();
+
+      final basket = find.byKey(ValueKey('tidy-home-${homes[index]}'));
+      await tester.ensureVisible(basket);
+      await tester.tap(basket);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Знайдено й розкладено: ${index + 1} із 9'),
+        findsOneWidget,
+        reason: 'Toy $index should be placed in its matching basket.',
+      );
     }
-    expect(find.text('Знайдено й розкладено: 9 із 9'), findsOneWidget);
-    final finish = find.text('До крамнички');
+
+    expect(completed, 1);
+    final finish = find.byKey(const ValueKey('tidy-room-finish'));
     await tester.ensureVisible(finish);
     expect(finish, findsOneWidget);
-    expect(completed, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('wrong basket gives a hint without increasing progress', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(420, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MaterialApp(home: FindAndTidyGame()));
+
+    final toy = find.byKey(const ValueKey('tidy-toy-0'));
+    await tester.ensureVisible(toy);
+    await tester.tap(toy);
+    await tester.pumpAndSettle();
+
+    final wrongBasket = find.byKey(const ValueKey('tidy-home-vehicles'));
+    await tester.ensureVisible(wrongBasket);
+    await tester.tap(wrongBasket);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('tidy-room-hint')), findsOneWidget);
+    expect(find.text('Знайдено й розкладено: 0 із 9'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
