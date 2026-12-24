@@ -43,8 +43,9 @@ void main() {
     }
 
     expect(completed, 1);
+    await tester.drag(find.byType(ListView), const Offset(0, -1400));
+    await tester.pumpAndSettle();
     final finish = find.byKey(const ValueKey('tidy-room-finish'));
-    await tester.ensureVisible(finish);
     expect(finish, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
