@@ -91,10 +91,12 @@ void main() {
 
     await tester.pageBack();
     await tester.pumpAndSettle();
-    final cassette = find.text('Касета «Скарби в скрині»');
+    final cassette = find.text('Касета «Майстер затишку»');
     if (cassette.evaluate().isEmpty) {
-      await tester.scrollUntilVisible(cassette, 150,
-          scrollable: find.byType(Scrollable).first);
+      final questList = find.byType(ListView);
+      expect(questList, findsOneWidget);
+      await tester.drag(questList, const Offset(0, -900));
+      await tester.pumpAndSettle();
     }
     await tester.ensureVisible(cassette);
     await tester.pumpAndSettle();
