@@ -36,7 +36,7 @@ class TownVillage extends StatelessWidget {
       ('toys', 'Іграшковий ярмарок', 'Знайди іграшку для дарування, обміну чи купівлі', Icons.toys_rounded, openToys),
       ('shop', 'Моя крамничка', 'Обери кольори, вітрину та прикраси', Icons.storefront_rounded, openShop),
       ('pet', 'Будиночок друга', '$petName чекає на турботу й новий одяг', Icons.pets_rounded, openPet),
-      ('games', 'Ігрова галявина', 'Знайди пари карток або розклади іграшки', Icons.extension_rounded, openGames),
+      ('games', 'Ігрова галявина', 'Знайди пари, розклади іграшки та наведи порядок', Icons.extension_rounded, openGames),
       if (openPark != null)
         ('park', 'Вечірній парк', 'Засвіти ліхтарики на стежці', Icons.emoji_objects_rounded, openPark),
       ('garden', 'Таємний сад', secretGardenUnlocked ? 'Посади квіти й облаштуй затишний куточок' : 'Відкриється після трьох головних квестів', Icons.local_florist_rounded, secretGardenUnlocked ? openSecretGarden : null),
