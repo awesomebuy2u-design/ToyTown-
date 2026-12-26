@@ -1,8 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:toytown/find_and_tidy_game.dart';
+import 'package:toytown/town_quests.dart';
 
 void main() {
+  test('tidy quest describes the actual nine-toy sorting activity', () {
+    expect(TownQuest.tidy.task, contains('9 речей'));
+    expect(TownQuest.tidy.task, contains('три правильні кошики'));
+    expect(TownQuest.tidy.cassette, 'Касета «Майстер затишку»');
+  });
+
   testWidgets('find-and-tidy room sorts all nine toys and completes once', (tester) async {
     var completed = 0;
     await tester.binding.setSurfaceSize(const Size(420, 900));
