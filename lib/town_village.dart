@@ -487,7 +487,7 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
           ),
         Positioned(
           left: 286 * scale,
-          top: 151 * scale,
+          top: 330 * scale,
           width: 52 * scale,
           height: 52 * scale,
           child: Tooltip(
