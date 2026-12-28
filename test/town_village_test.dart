@@ -77,6 +77,43 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('postie Lada guides the player to the pet and game meadow', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(400, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final opened = <String>[];
+    await tester.pumpWidget(reduced(Padding(
+      padding: const EdgeInsets.all(16),
+      child: VillageMap(
+        openToys: _noop,
+        openShop: _noop,
+        openPet: () => opened.add('pet'),
+        openGames: () => opened.add('games'),
+        theme: 'mint',
+        front: 'classic',
+        balloons: false,
+        flowers: false,
+        awning: false,
+      ),
+    )));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('village-resident-postie')));
+    await tester.pumpAndSettle();
+    expect(find.text('📮 Листоноша Лада'), findsOneWidget);
+    expect(find.textContaining('приношу добрі новини'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('village-postie-pet')));
+    await tester.pumpAndSettle();
+    expect(opened, ['pet']);
+    expect(find.byType(AlertDialog), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('village-resident-postie')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('village-postie-games')));
+    await tester.pumpAndSettle();
+    expect(opened, ['pet', 'games']);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('each village building opens its own destination', (tester) async {
     await tester.binding.setSurfaceSize(const Size(400, 600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
