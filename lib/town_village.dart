@@ -232,6 +232,43 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
     }
   }
 
+  Future<void> talkToPostie() async {
+    final choice = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('📮 Листоноша Лада'),
+        content: const Text(
+          'Привіт! Я Лада, листоноша ToyTown. Я приношу добрі новини та запрошення на пригоди. '
+          'Твій улюбленець уже чекає на тебе, а на ігровій галявині завжди знайдеться весела справа!',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, 0),
+            child: const Text('До зустрічі'),
+          ),
+          if (widget.openPet != null)
+            OutlinedButton(
+              key: const ValueKey('village-postie-pet'),
+              onPressed: () => Navigator.pop(dialogContext, 1),
+              child: const Text('До улюбленця'),
+            ),
+          if (widget.openGames != null)
+            FilledButton(
+              key: const ValueKey('village-postie-games'),
+              onPressed: () => Navigator.pop(dialogContext, 2),
+              child: const Text('На ігрову галявину'),
+            ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (choice == 1) {
+      visit(const Offset(200, 280), widget.openPet);
+    } else if (choice == 2) {
+      visit(const Offset(200, 365), widget.openGames);
+    }
+  }
+
   Future<void> openFountain() async {
     final goToGames = await showDialog<bool>(
       context: context,
@@ -448,6 +485,25 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
                   color: const Color(0xFF77531C)))),
             )),
           ),
+        Positioned(
+          left: 286 * scale,
+          top: 151 * scale,
+          width: 52 * scale,
+          height: 52 * scale,
+          child: Tooltip(
+            message: 'Поговорити з листоношею Ладою',
+            child: Semantics(
+              button: true,
+              label: 'Листоноша Лада, мешканка містечка',
+              child: _MapToyButton(
+                key: const ValueKey('village-resident-postie'),
+                onPressed: talkToPostie,
+                child: Icon(Icons.mark_email_unread_rounded,
+                  size: 28 * scale, color: const Color(0xffb45e77)),
+              ),
+            ),
+          ),
+        ),
         Positioned(
           left: 116 * scale, top: 6 * scale,
           width: 170 * scale, height: 32 * scale,
