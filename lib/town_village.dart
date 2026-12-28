@@ -486,25 +486,6 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
             )),
           ),
         Positioned(
-          left: 286 * scale,
-          top: 330 * scale,
-          width: 52 * scale,
-          height: 52 * scale,
-          child: Tooltip(
-            message: 'Поговорити з листоношею Ладою',
-            child: Semantics(
-              button: true,
-              label: 'Листоноша Лада, мешканка містечка',
-              child: _MapToyButton(
-                key: const ValueKey('village-resident-postie'),
-                onPressed: talkToPostie,
-                child: Icon(Icons.mark_email_unread_rounded,
-                  size: 28 * scale, color: const Color(0xffb45e77)),
-              ),
-            ),
-          ),
-        ),
-        Positioned(
           left: 116 * scale, top: 6 * scale,
           width: 170 * scale, height: 32 * scale,
           child: Tooltip(
@@ -598,6 +579,25 @@ class _VillageMapState extends State<VillageMap> with TickerProviderStateMixin {
                       child: Text(place.$2, textAlign: TextAlign.center,
                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: Color(0xFF426D63))))))),
             )))),
+        Positioned(
+          left: 286 * scale,
+          top: 330 * scale,
+          width: 52 * scale,
+          height: 52 * scale,
+          child: Tooltip(
+            message: 'Поговорити з листоношею Ладою',
+            child: Semantics(
+              button: true,
+              label: 'Листоноша Лада, мешканка містечка',
+              child: _MapToyButton(
+                key: const ValueKey('village-resident-postie'),
+                onPressed: talkToPostie,
+                child: Icon(Icons.mark_email_unread_rounded,
+                  size: 28 * scale, color: const Color(0xffb45e77)),
+              ),
+            ),
+          ),
+        ),
         if (widget.openPark != null)
           Positioned(
             left: 172 * scale, top: 322 * scale,
